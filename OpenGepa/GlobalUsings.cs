@@ -4,6 +4,7 @@ global using System.IO;
 global using System.Linq;
 global using System.Threading;
 global using System.Threading.Tasks;
+global using OpenGepa.Update;
 global using Button = System.Windows.Controls.Button;
 global using ContextMenu = System.Windows.Controls.ContextMenu;
 global using DataGridCheckBoxColumn = System.Windows.Controls.DataGridCheckBoxColumn;

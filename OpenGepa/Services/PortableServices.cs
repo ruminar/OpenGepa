@@ -26,7 +26,7 @@ public sealed class StartupService
     }
     private void CreateShortcut()
     {
-        if (File.Exists(ShortcutPath) && !IsManagedShortcut()) throw new IOException("同名のOpenGepa管理外ショートカットがStartupフォルダにあるため、上書きしません。");
+        if (File.Exists(ShortcutPath) && !IsManagedShortcut()) throw new IOException(UiText.Get("同名のOpenGepa管理外ショートカットがStartupフォルダにあるため、上書きしません。"));
         Directory.CreateDirectory(Path.GetDirectoryName(ShortcutPath)!);
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
         dynamic link = shell.CreateShortcut(ShortcutPath);
@@ -51,7 +51,7 @@ public sealed class ProfileService
         RewriteForProfile(profileData);
         using (var archive = ZipFile.Open(temp, ZipArchiveMode.Create))
         {
-            WriteEntry(archive, "manifest.json", JsonSerializer.Serialize(new { format = "OpenGepaProfile", formatVersion = 3, createdAt = DateTimeOffset.Now, createdBy = "OpenGepa", appVersion = "0.5.2" }, _app.Store.JsonOptions));
+            WriteEntry(archive, "manifest.json", JsonSerializer.Serialize(new { format = "OpenGepaProfile", formatVersion = 3, createdAt = DateTimeOffset.Now, createdBy = "OpenGepa", appVersion = "0.5.3" }, _app.Store.JsonOptions));
             WriteEntry(archive, "settings.json", JsonSerializer.Serialize(new { selectedTabId = profileData.SelectedTabId, appearance = profileData.Appearance, itemLaunch = profileData.ItemLaunch, defaultIcons = profileData.DefaultIcons, tabs = profileData.Tabs.Select(t => new { t.Id, t.IsVisible, t.Order }) }, _app.Store.JsonOptions));
             foreach (var tab in profileData.Tabs) WriteEntry(archive, $"menus/{tab.Id}.json", JsonSerializer.Serialize(tab, _app.Store.JsonOptions));
             foreach (var iconPath in EnumerateIcons(_app.Data).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -66,7 +66,7 @@ public sealed class ProfileService
         }
         using (var verify = ZipFile.OpenRead(temp))
         {
-            if (verify.GetEntry("manifest.json") is null || verify.GetEntry("settings.json") is null) throw new InvalidDataException("Profileの検証に失敗しました。");
+            if (verify.GetEntry("manifest.json") is null || verify.GetEntry("settings.json") is null) throw new InvalidDataException(UiText.Get("Profileの検証に失敗しました。"));
             foreach (var entry in verify.Entries.Where(x => x.FullName.EndsWith(".json", StringComparison.OrdinalIgnoreCase))) using (JsonDocument.Parse(entry.Open())) { }
         }
         File.Move(temp, path);
@@ -78,19 +78,19 @@ public sealed class ProfileService
         try
         {
             using var archive = ZipFile.OpenRead(path);
-            if (archive.Entries.Count > 20000 || archive.Entries.Sum(x => x.Length) > 512L * 1024 * 1024) throw new InvalidDataException("Profileが安全上限を超えています。");
+            if (archive.Entries.Count > 20000 || archive.Entries.Sum(x => x.Length) > 512L * 1024 * 1024) throw new InvalidDataException(UiText.Get("Profileが安全上限を超えています。"));
             var entryNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var entry in archive.Entries)
             {
-                if (!entryNames.Add(entry.FullName.Replace('\\', '/')) || entry.Length > 20L * 1024 * 1024) throw new InvalidDataException("Profileに重複パスまたは大きすぎるエントリが含まれています。");
+                if (!entryNames.Add(entry.FullName.Replace('\\', '/')) || entry.Length > 20L * 1024 * 1024) throw new InvalidDataException(UiText.Get("Profileに重複パスまたは大きすぎるエントリが含まれています。"));
                 var full = Path.GetFullPath(Path.Combine(tempRoot, entry.FullName.Replace('/', Path.DirectorySeparatorChar)));
-                if (!full.StartsWith(tempRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Profileに危険なパスが含まれています。");
+                if (!full.StartsWith(tempRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException(UiText.Get("Profileに危険なパスが含まれています。"));
                 if (entry.FullName.EndsWith('/')) { Directory.CreateDirectory(full); continue; }
                 Directory.CreateDirectory(Path.GetDirectoryName(full)!); entry.ExtractToFile(full, false);
             }
             var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(tempRoot, "manifest.json")));
             var profileVersion = manifest.RootElement.GetProperty("formatVersion").GetInt32();
-            if (manifest.RootElement.GetProperty("format").GetString() != "OpenGepaProfile" || profileVersion is not (1 or 2 or 3)) throw new InvalidDataException("未対応のProfileです。");
+            if (manifest.RootElement.GetProperty("format").GetString() != "OpenGepaProfile" || profileVersion is not (1 or 2 or 3)) throw new InvalidDataException(UiText.Get("未対応のProfileです。"));
             var settings = JsonDocument.Parse(File.ReadAllText(Path.Combine(tempRoot, "settings.json")));
             var appearance = settings.RootElement.TryGetProperty("appearance", out var appearanceElement) ? JsonSerializer.Deserialize<AppearanceSettings>(appearanceElement.GetRawText(), _app.Store.JsonOptions) ?? new AppearanceSettings() : new AppearanceSettings();
             var itemLaunch = settings.RootElement.TryGetProperty("itemLaunch", out var itemLaunchElement) ? JsonSerializer.Deserialize<ItemLaunchSettings>(itemLaunchElement.GetRawText(), _app.Store.JsonOptions) ?? new ItemLaunchSettings() : new ItemLaunchSettings();
@@ -99,8 +99,8 @@ public sealed class ProfileService
             var data = new OpenGepaData { SelectedTabId = settings.RootElement.GetProperty("selectedTabId").GetString(), Appearance = appearance, ItemLaunch = itemLaunch, DefaultIcons = defaultIcons, Usage = localData.Usage, Mcp = localData.Mcp };
             foreach (var menu in Directory.EnumerateFiles(Path.Combine(tempRoot, "menus"), "*.json"))
             {
-                var tab = JsonSerializer.Deserialize<LauncherTab>(File.ReadAllText(menu), _app.Store.JsonOptions) ?? throw new InvalidDataException("LauncherTabを読み込めません。");
-                if (tab.IsSystemTab || tab.Kind is not LauncherTabKinds.Launcher and not LauncherTabKinds.Web) throw new InvalidDataException("Profileに含められないタブ種別です。");
+                var tab = JsonSerializer.Deserialize<LauncherTab>(File.ReadAllText(menu), _app.Store.JsonOptions) ?? throw new InvalidDataException(UiText.Get("LauncherTabを読み込めません。"));
+                if (tab.IsSystemTab || tab.Kind is not LauncherTabKinds.Launcher and not LauncherTabKinds.Web) throw new InvalidDataException(UiText.Get("Profileに含められないタブ種別です。"));
                 RewriteIcons(tab, tempRoot); RewriteShortcuts(tab, tempRoot); data.Tabs.Add(tab);
             }
             ImportIconSetFiles(tempRoot);
@@ -134,9 +134,9 @@ public sealed class ProfileService
             var normalized = file.Target.Replace('\\', '/');
             if (!normalized.StartsWith("shortcuts/", StringComparison.OrdinalIgnoreCase)) continue;
             var name = Path.GetFileName(normalized);
-            if (!name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new InvalidDataException("Profileのショートカット参照が不正です。");
+            if (!name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new InvalidDataException(UiText.Get("Profileのショートカット参照が不正です。"));
             var source = Path.Combine(tempRoot, "shortcuts", name);
-            if (!File.Exists(source)) throw new InvalidDataException("Profile内のショートカットが見つかりません。");
+            if (!File.Exists(source)) throw new InvalidDataException(UiText.Get("Profile内のショートカットが見つかりません。"));
             Directory.CreateDirectory(_app.Paths.ShortcutDirectory);
             var target = Path.Combine(_app.Paths.ShortcutDirectory, name);
             if (File.Exists(target))
@@ -159,7 +159,7 @@ public sealed class ProfileService
     private string? ImportIcon(string profilePath, string root)
     {
         var normalized = profilePath.Replace('\\', '/');
-        if (!normalized.StartsWith("icons/", StringComparison.OrdinalIgnoreCase) && !normalized.StartsWith("icon/", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("不正なProfileアイコンパスです。");
+        if (!normalized.StartsWith("icons/", StringComparison.OrdinalIgnoreCase) && !normalized.StartsWith("icon/", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException(UiText.Get("不正なProfileアイコンパスです。"));
         var source = Path.Combine(root, "icons", Path.GetFileName(profilePath)); if (!File.Exists(source)) return null;
         var name = Path.GetFileName(source); var target = Path.Combine(_app.Paths.IconDirectory, name);
         if (File.Exists(target))
@@ -168,13 +168,13 @@ public sealed class ProfileService
             var stem = Path.GetFileNameWithoutExtension(name); var ext = Path.GetExtension(name);
             for (var i = 2; File.Exists(target); i++) target = Path.Combine(_app.Paths.IconDirectory, $"{stem}_{i}{ext}");
         }
-        using (var verify = System.Drawing.Image.FromFile(source)) { if (verify.RawFormat.Guid != System.Drawing.Imaging.ImageFormat.Png.Guid) throw new InvalidDataException("ProfileのアイコンがPNGではありません。"); }
+        using (var verify = System.Drawing.Image.FromFile(source)) { if (verify.RawFormat.Guid != System.Drawing.Imaging.ImageFormat.Png.Guid) throw new InvalidDataException(UiText.Get("ProfileのアイコンがPNGではありません。")); }
         File.Copy(source, target, false); return Path.GetRelativePath(_app.Paths.BaseDirectory, target).Replace('\\', '/');
     }
     private string SafeRuntimePath(string relative)
     {
         var full = Path.GetFullPath(Path.Combine(_app.Paths.BaseDirectory, relative));
-        if (!full.StartsWith(_app.Paths.IconDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("不正なアイコンパスです。"); return full;
+        if (!full.StartsWith(_app.Paths.IconDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException(UiText.Get("不正なアイコンパスです。")); return full;
     }
     private bool IsManagedShortcut(string target)
     {

@@ -33,7 +33,7 @@ public sealed class DataSaveQueue : IDisposable
     {
         ThrowIfDisposed();
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!_requests.Writer.TryWrite(new SaveRequest(snapshot, version, true, completion))) throw new InvalidOperationException("設定保存キューを追加できませんでした。");
+        if (!_requests.Writer.TryWrite(new SaveRequest(snapshot, version, true, completion))) throw new InvalidOperationException(UiText.Get("設定保存キューを追加できませんでした。"));
         return completion.Task;
     }
 
@@ -55,7 +55,7 @@ public sealed class DataSaveQueue : IDisposable
         ThrowIfDisposed();
         EnqueueDeferred();
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!_requests.Writer.TryWrite(new SaveRequest(null, long.MaxValue, false, completion))) throw new InvalidOperationException("設定保存キューを終了できませんでした。");
+        if (!_requests.Writer.TryWrite(new SaveRequest(null, long.MaxValue, false, completion))) throw new InvalidOperationException(UiText.Get("設定保存キューを終了できませんでした。"));
         completion.Task.GetAwaiter().GetResult();
     }
 

@@ -51,7 +51,7 @@ public partial class MainWindow : Window
     {
         Icon = WindowIconService.Load(_app); var selected = _app.SelectedTab;
         CaptureExpanded(_renderedTabId);
-        _refreshing = true; var visible = _app.VisibleTabs; TabsList.ItemsSource = visible; TabsList.SelectedItem = selected; PinToggle.IsChecked = _app.Data.IsLauncherPinned; Topmost = !_app.Data.IsLauncherPinned; var title = selected is null ? "OpenGepa" : $"OpenGepa - {selected.Name}"; Title = _app.Data.Mcp.Enabled ? $"🟢 {title}" : title;
+        _refreshing = true; var visible = _app.VisibleTabs; TabsList.ItemsSource = visible; TabsList.SelectedItem = selected; PinToggle.IsChecked = _app.Data.IsLauncherPinned; Topmost = !_app.Data.IsLauncherPinned; var title = selected is null ? "OpenGepa" : $"OpenGepa - {selected.DisplayName}"; Title = _app.Data.Mcp.Enabled ? $"🟢 {title}" : title;
         _renderedTabId = selected?.Id; if (selected is not null) { _app.GetDisplayChildren(selected, refreshEnvironment); _app.RequestEnvironmentRefresh(selected); }
         FrequencyPeriodCombo.Visibility = selected?.Kind == LauncherTabKinds.Frequency ? Visibility.Visible : Visibility.Collapsed;
         FrequencyPeriodCombo.SelectedValue = _app.Data.Usage.FrequencyPeriod;
@@ -128,14 +128,21 @@ public partial class MainWindow : Window
         {
             if (node is GroupNode group)
             {
-                if (matchGroupNames && Contains(group.Name, text)) result.Add(CloneGroup(group, new ObservableCollection<LauncherNode>(group.Children)));
+                if (matchGroupNames && Contains(group.DisplayName, text)) result.Add(CloneGroup(group, new ObservableCollection<LauncherNode>(group.Children)));
                 else { var children = Filter(group.Children, text, matchGroupNames); if (children.Count > 0) result.Add(CloneGroup(group, children)); }
             }
-            else if (node is not SeparatorItem && Contains(DataValidator.NodeLabel(node), text)) result.Add(node);
+            else if (node is not SeparatorItem && Contains(DisplayLabel(node), text)) result.Add(node);
         }
         return result;
     }
-    private static GroupNode CloneGroup(GroupNode source, ObservableCollection<LauncherNode> children) => new() { Id = source.Id, Name = source.Name, Icon = source.Icon, Order = source.Order, Children = children };
+    private static GroupNode CloneGroup(GroupNode source, ObservableCollection<LauncherNode> children) => new() { Id = source.Id, Name = source.Name, IsPresetGroup = source.IsPresetGroup, Icon = source.Icon, Order = source.Order, Children = children };
+    private static string DisplayLabel(LauncherNode node) => node switch
+    {
+        PresetItem preset => preset.DisplayName,
+        UsageDisplayItem usage => usage.DisplayName,
+        GroupNode group => group.DisplayName,
+        _ => DataValidator.NodeLabel(node)
+    };
     private static bool Contains(string value, string text) => NameRules.Normalize(value).Contains(text, StringComparison.OrdinalIgnoreCase);
 
     private void TabsList_SelectionChanged(object sender, SelectionChangedEventArgs e) { if (!_refreshing && TabsList.SelectedItem is LauncherTab tab) _app.SelectTab(tab.Id); }
@@ -212,8 +219,8 @@ public partial class MainWindow : Window
     {
         if (_launching) return;
         var target = item is UsageDisplayItem usage ? usage.CurrentItem : item;
-        if (target is PresetItem { RequiresConfirmation: true } && ShowDialog(() => MessageBox.Show($"「{DataValidator.NodeLabel(item)}」を実行しますか？", "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)) != MessageBoxResult.Yes) return;
-        _launching = true; try { var result = await _app.LaunchService.LaunchAsync(item); if (result.Success) { if (!_app.Data.IsLauncherPinned) Hide(); } else ShowDialog(() => MessageBox.Show($"「{DataValidator.NodeLabel(item)}」を起動できませんでした。\n\n{result.Error}", "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error)); } finally { _launching = false; }
+        if (target is PresetItem { RequiresConfirmation: true } && ShowDialog(() => MessageBox.Show(UiText.Format("「{0}」を実行しますか？", DisplayLabel(item)), "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)) != MessageBoxResult.Yes) return;
+        _launching = true; try { var result = await _app.LaunchService.LaunchAsync(item); if (result.Success) { if (!_app.Data.IsLauncherPinned) Hide(); } else ShowDialog(() => MessageBox.Show(UiText.Format("「{0}」を起動できませんでした。\n\n{1}", DisplayLabel(item), result.Error), "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error)); } finally { _launching = false; }
     }
     private void LauncherTree_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
     {
@@ -247,7 +254,7 @@ public partial class MainWindow : Window
             if (!CanReorderTree(sourceId, target)) return;
             var after = container is not null && e.GetPosition(container).Y > container.ActualHeight / 2;
             var tabId = SelectedTabId; var targetId = target!.Id;
-            Commit(data => { var tab = data.Tabs.First(item => item.Id == tabId); var siblings = FindSiblingCollection(tab.Children, sourceId) ?? throw new InvalidDataException("移動元が見つかりません。"); LauncherReorderRules.MoveSibling(siblings, sourceId, targetId, after); });
+            Commit(data => { var tab = data.Tabs.First(item => item.Id == tabId); var siblings = FindSiblingCollection(tab.Children, sourceId) ?? throw new InvalidDataException(UiText.Get("移動元が見つかりません。")); LauncherReorderRules.MoveSibling(siblings, sourceId, targetId, after); });
             e.Handled = true; return;
         }
         if (!CanAddExternalDrop(e.Data)) return;
@@ -278,7 +285,7 @@ public partial class MainWindow : Window
         var tab = _app.SelectedTab; if (tab is null) return;
         var siblings = destinationId is null ? tab.Children : (FindNode(tab.Children, destinationId) as GroupNode)?.Children ?? [];
         var node = new UrlItem { Name = UrlRegistrationRules.UniqueDroppedName(uri, siblings), Target = uri.AbsoluteUri }; var tabId = tab.Id;
-        if (!_app.TryCommit(data => { var current = data.Tabs.First(item => item.Id == tabId); var collection = destinationId is null ? current.Children : ((FindNode(current.Children, destinationId) as GroupNode)?.Children ?? throw new InvalidDataException("登録先Groupが見つかりません。")); node.Order = collection.Count; collection.Add(node); }, out var error)) { ShowDialog(() => MessageBox.Show(error, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error)); return; }
+        if (!_app.TryCommit(data => { var current = data.Tabs.First(item => item.Id == tabId); var collection = destinationId is null ? current.Children : ((FindNode(current.Children, destinationId) as GroupNode)?.Children ?? throw new InvalidDataException(UiText.Get("登録先Groupが見つかりません。"))); node.Order = collection.Count; collection.Add(node); }, out var error)) { ShowDialog(() => MessageBox.Show(error, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error)); return; }
         _ = FetchUrlIcon(node, tabId);
     }
     private void AddDroppedPaths(IEnumerable<string> paths, string? destinationId)
@@ -286,7 +293,7 @@ public partial class MainWindow : Window
         var tab = _app.SelectedTab; if (tab is null) return; var tabId = tab.Id; var addedFiles = new List<FileItem>();
         if (!_app.TryCommit(data =>
         {
-            var current = data.Tabs.First(item => item.Id == tabId); var collection = destinationId is null ? current.Children : ((FindNode(current.Children, destinationId) as GroupNode)?.Children ?? throw new InvalidDataException("登録先Groupが見つかりません。"));
+            var current = data.Tabs.First(item => item.Id == tabId); var collection = destinationId is null ? current.Children : ((FindNode(current.Children, destinationId) as GroupNode)?.Children ?? throw new InvalidDataException(UiText.Get("登録先Groupが見つかりません。")));
             foreach (var path in paths)
             {
                 if (File.Exists(path)) { var file = new FileItem { Name = UrlRegistrationRules.UniqueName(DirectoryCandidateRules.DefaultDisplayName(path), collection), Target = path, Order = collection.Count }; collection.Add(file); addedFiles.Add(file); }
@@ -321,34 +328,34 @@ public partial class MainWindow : Window
     }
     private void AddRootMenu(ContextMenu menu, LauncherTab tab)
     {
-        if (tab.Kind == LauncherTabKinds.StoreApps) menu.Items.Add(Menu("すべて展開する", ExpandAllStoreApps));
-        menu.Items.Add(Menu("すべて折りたたむ", CollapseAll)); menu.Items.Add(new Separator());
+        if (tab.Kind == LauncherTabKinds.StoreApps) menu.Items.Add(Menu(UiText.Get("すべて展開する"), ExpandAllStoreApps));
+        menu.Items.Add(Menu(UiText.Get("すべて折りたたむ"), CollapseAll)); menu.Items.Add(new Separator());
         if (tab.Kind == LauncherTabKinds.WindowsMenu)
         {
-            menu.Items.Add(Menu("更新", RefreshSpecialTab));
-            if (_app.WindowsMenuService.CanEdit(WindowsMenuSource.CurrentUser, _app.Data.WindowsMenu) || _app.WindowsMenuService.CanEdit(WindowsMenuSource.AllUsers, _app.Data.WindowsMenu)) menu.Items.Add(Menu("ショートカットを作成", () => CreateWindowsMenuShortcut(null)));
+            menu.Items.Add(Menu(UiText.Get("更新"), RefreshSpecialTab));
+            if (_app.WindowsMenuService.CanEdit(WindowsMenuSource.CurrentUser, _app.Data.WindowsMenu) || _app.WindowsMenuService.CanEdit(WindowsMenuSource.AllUsers, _app.Data.WindowsMenu)) menu.Items.Add(Menu(UiText.Get("ショートカットを作成"), () => CreateWindowsMenuShortcut(null)));
             return;
         }
         if (tab.Kind is LauncherTabKinds.History or LauncherTabKinds.Frequency) return;
-        if (tab.IsSystemTab) { menu.Items.Add(Menu("更新", RefreshSpecialTab)); return; }
-        menu.Items.Add(Menu("このランチャーの説明を表示・編集", () => EditDescription(tab, null))); menu.Items.Add(new Separator());
+        if (tab.IsSystemTab) { menu.Items.Add(Menu(UiText.Get("更新"), RefreshSpecialTab)); return; }
+        menu.Items.Add(Menu(UiText.Get("このランチャーの説明を表示・編集"), () => EditDescription(tab, null))); menu.Items.Add(new Separator());
         AddCreationItems(menu, null);
-        if (tab.IsWebTab) { menu.Items.Add(new Separator()); menu.Items.Add(Menu("📥 ブックマークをインポート", () => ImportBookmarks(tab, null))); }
+        if (tab.IsWebTab) { menu.Items.Add(new Separator()); menu.Items.Add(Menu(UiText.Get("📥 ブックマークをインポート"), () => ImportBookmarks(tab, null))); }
     }
     private void AddNodeMenu(ContextMenu menu, LauncherNode node, LauncherTab tab)
     {
         if (tab.Kind is LauncherTabKinds.History or LauncherTabKinds.Frequency)
         {
-            menu.Items.Add(Menu("すべて折りたたむ", CollapseAll));
+            menu.Items.Add(Menu(UiText.Get("すべて折りたたむ"), CollapseAll));
             if (node is UsageDisplayItem usage)
             {
                 if (usage.IsAvailable && usage.CurrentItem is not null)
                 {
-                    menu.Items.Add(new Separator()); menu.Items.Add(Menu("起動", () => _ = Launch(usage))); menu.Items.Add(Menu("起動記録に残さない", () => ExcludeFromUsage(usage.CurrentItem)));
+                    menu.Items.Add(new Separator()); menu.Items.Add(Menu(UiText.Get("起動"), () => _ = Launch(usage))); menu.Items.Add(Menu(UiText.Get("起動記録に残さない"), () => ExcludeFromUsage(usage.CurrentItem)));
                 }
                 if (tab.Kind == LauncherTabKinds.History)
                 {
-                    menu.Items.Add(new Separator()); menu.Items.Add(Menu("この項目の履歴を削除", () => DeleteHistoryTarget(usage)));
+                    menu.Items.Add(new Separator()); menu.Items.Add(Menu(UiText.Get("この項目の履歴を削除"), () => DeleteHistoryTarget(usage)));
                 }
             }
             return;
@@ -356,62 +363,62 @@ public partial class MainWindow : Window
         if (tab.Kind == LauncherTabKinds.WindowsMenu) { AddWindowsMenuNodeMenu(menu, node); return; }
         if (tab.Kind == LauncherTabKinds.StoreApps)
         {
-            menu.Items.Add(Menu("すべて展開する", ExpandAllStoreApps)); menu.Items.Add(Menu("すべて折りたたむ", CollapseAll));
-            if (node is StoreAppItem app) { menu.Items.Add(new Separator()); menu.Items.Add(Menu("AUMIDをコピー", () => CopyText(app.Aumid))); menu.Items.Add(Menu("起動記録に残さない", () => ExcludeFromUsage(app))); }
+            menu.Items.Add(Menu(UiText.Get("すべて展開する"), ExpandAllStoreApps)); menu.Items.Add(Menu(UiText.Get("すべて折りたたむ"), CollapseAll));
+            if (node is StoreAppItem app) { menu.Items.Add(new Separator()); menu.Items.Add(Menu(UiText.Get("AUMIDをコピー"), () => CopyText(app.Aumid))); menu.Items.Add(Menu(UiText.Get("起動記録に残さない"), () => ExcludeFromUsage(app))); }
             return;
         }
-        if (tab.Kind == LauncherTabKinds.Presets) { menu.Items.Add(Menu("すべて折りたたむ", CollapseAll)); if (node is PresetItem { RecordLaunch: true } preset) { menu.Items.Add(new Separator()); menu.Items.Add(Menu("起動記録に残さない", () => ExcludeFromUsage(preset))); } return; }
+        if (tab.Kind == LauncherTabKinds.Presets) { menu.Items.Add(Menu(UiText.Get("すべて折りたたむ"), CollapseAll)); if (node is PresetItem { RecordLaunch: true } preset) { menu.Items.Add(new Separator()); menu.Items.Add(Menu(UiText.Get("起動記録に残さない"), () => ExcludeFromUsage(preset))); } return; }
         AddRegularNodeMenu(menu, node);
     }
     private void AddRegularNodeMenu(ContextMenu menu, LauncherNode node)
     {
         var web = _app.SelectedTab?.IsWebTab == true;
-        menu.Items.Add(Menu("すべて折りたたむ", CollapseAll)); menu.Items.Add(new Separator());
-        if (node is GroupNode) { AddCreationItems(menu, node.Id); if (web) { menu.Items.Add(Menu("📥 ブックマークをインポート", () => ImportBookmarks(_app.SelectedTab!, node.Id))); menu.Items.Add(Menu("配下のサイトのアイコンを取得", () => _app.QueueMissingGroupIcons(SelectedTabId, node.Id))); } menu.Items.Add(new Separator()); }
-        if (node is SeparatorItem) { menu.Items.Add(Menu("削除", () => DeleteNode(node))); return; }
-        if (node is not DirectoryItem) menu.Items.Add(Menu("名前をコピー", () => CopyText(DataValidator.NodeLabel(node))));
-        if (node is FileItem or DirectoryItem) menu.Items.Add(Menu("パスをコピー", () => CopyText(((node is NamedLauncherItem named) ? named.Target : ((DirectoryItem)node).Target))));
-        else if (node is UrlItem url) menu.Items.Add(Menu("URLをコピー", () => CopyText(url.Target)));
-        if (node is FileItem or DirectoryItem or UrlItem) menu.Items.Add(Menu("起動記録に残さない", () => ExcludeFromUsage(node)));
+        menu.Items.Add(Menu(UiText.Get("すべて折りたたむ"), CollapseAll)); menu.Items.Add(new Separator());
+        if (node is GroupNode) { AddCreationItems(menu, node.Id); if (web) { menu.Items.Add(Menu(UiText.Get("📥 ブックマークをインポート"), () => ImportBookmarks(_app.SelectedTab!, node.Id))); menu.Items.Add(Menu(UiText.Get("配下のサイトのアイコンを取得"), () => _app.QueueMissingGroupIcons(SelectedTabId, node.Id))); } menu.Items.Add(new Separator()); }
+        if (node is SeparatorItem) { menu.Items.Add(Menu(UiText.Get("削除"), () => DeleteNode(node))); return; }
+        if (node is not DirectoryItem) menu.Items.Add(Menu(UiText.Get("名前をコピー"), () => CopyText(DataValidator.NodeLabel(node))));
+        if (node is FileItem or DirectoryItem) menu.Items.Add(Menu(UiText.Get("パスをコピー"), () => CopyText(((node is NamedLauncherItem named) ? named.Target : ((DirectoryItem)node).Target))));
+        else if (node is UrlItem url) menu.Items.Add(Menu(UiText.Get("URLをコピー"), () => CopyText(url.Target)));
+        if (node is FileItem or DirectoryItem or UrlItem) menu.Items.Add(Menu(UiText.Get("起動記録に残さない"), () => ExcludeFromUsage(node)));
         if (node is not GroupNode) menu.Items.Add(new Separator());
-        if (node is not DirectoryItem) menu.Items.Add(Menu("名前を変更", () => RenameNode(node)));
+        if (node is not DirectoryItem) menu.Items.Add(Menu(UiText.Get("名前を変更"), () => RenameNode(node)));
         if (node is FileItem file)
         {
-            menu.Items.Add(Menu("起動対象を変更", () => ChangeTarget(file)));
-            if (file.Target.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) menu.Items.Add(Menu("ショートカットを実体参照に変換", () => ResolveShortcutTarget(file)));
-            else menu.Items.Add(Menu("OpenGepa管理ショートカットへ変換", () => ConvertToManagedShortcut(file)));
-            menu.Items.Add(Menu("Windowsのプロパティを開く", () => OpenProperties(file)));
+            menu.Items.Add(Menu(UiText.Get("起動対象を変更"), () => ChangeTarget(file)));
+            if (file.Target.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) menu.Items.Add(Menu(UiText.Get("ショートカットを実体参照に変換"), () => ResolveShortcutTarget(file)));
+            else menu.Items.Add(Menu(UiText.Get("OpenGepa管理ショートカットへ変換"), () => ConvertToManagedShortcut(file)));
+            menu.Items.Add(Menu(UiText.Get("Windowsのプロパティを開く"), () => OpenProperties(file)));
         }
-        else if (node is DirectoryItem directory) menu.Items.Add(Menu("参照先を変更", () => ChangeDirectoryTarget(directory)));
-        else if (node is UrlItem url) { menu.Items.Add(Menu("URLを変更", () => ChangeTarget(url))); menu.Items.Add(Menu("ページタイトルを名前に設定", () => _ = FetchPageTitle(url, SelectedTabId))); }
-        menu.Items.Add(Menu("説明を表示・編集", () => EditDescription(_app.SelectedTab!, node)));
-        menu.Items.Add(new Separator()); menu.Items.Add(Menu("アイコンを変更", () => ChangeNodeIcon(node))); if (!web && node is FileItem retry) menu.Items.Add(Menu("アイコンを再取得", () => RetryNodeIcon(retry))); if (node is UrlItem site) { menu.Items.Add(Menu("サイトのアイコンを取得", () => _ = FetchUrlIcon(site, SelectedTabId))); menu.Items.Add(Menu("アイコンURLを指定して取得", () => FetchSpecifiedUrlIcon(site, SelectedTabId))); } menu.Items.Add(Menu("アイコンを標準に戻す", () => SetNodeIcon(node.Id, null))); menu.Items.Add(new Separator()); menu.Items.Add(Menu("削除", () => DeleteNode(node)));
+        else if (node is DirectoryItem directory) menu.Items.Add(Menu(UiText.Get("参照先を変更"), () => ChangeDirectoryTarget(directory)));
+        else if (node is UrlItem url) { menu.Items.Add(Menu(UiText.Get("URLを変更"), () => ChangeTarget(url))); menu.Items.Add(Menu(UiText.Get("ページタイトルを名前に設定"), () => _ = FetchPageTitle(url, SelectedTabId))); }
+        menu.Items.Add(Menu(UiText.Get("説明を表示・編集"), () => EditDescription(_app.SelectedTab!, node)));
+        menu.Items.Add(new Separator()); menu.Items.Add(Menu(UiText.Get("アイコンを変更"), () => ChangeNodeIcon(node))); if (!web && node is FileItem retry) menu.Items.Add(Menu(UiText.Get("アイコンを再取得"), () => RetryNodeIcon(retry))); if (node is UrlItem site) { menu.Items.Add(Menu(UiText.Get("サイトのアイコンを取得"), () => _ = FetchUrlIcon(site, SelectedTabId))); menu.Items.Add(Menu(UiText.Get("アイコンURLを指定して取得"), () => FetchSpecifiedUrlIcon(site, SelectedTabId))); } menu.Items.Add(Menu(UiText.Get("アイコンを標準に戻す"), () => SetNodeIcon(node.Id, null))); menu.Items.Add(new Separator()); menu.Items.Add(Menu(UiText.Get("削除"), () => DeleteNode(node)));
     }
     private void AddCreationItems(ContextMenu menu, string? parentId)
     {
         var web = _app.SelectedTab?.IsWebTab == true;
-        menu.Items.Add(Menu("グループを追加", () => AddGroup(parentId)));
-        menu.Items.Add(Menu("区切り線を追加", () => AddSeparator(parentId)));
-        if (web) { menu.Items.Add(Menu("URLを追加", () => AddUrl(parentId))); return; }
-        menu.Items.Add(Menu("ファイルを追加", () => AddFile(parentId))); menu.Items.Add(Menu("Directory参照追加（UNC可）", () => AddDirectory(parentId))); menu.Items.Add(Menu("URLを追加", () => AddUrl(parentId))); menu.Items.Add(Menu("ショートカットを作成", () => CreateManagedShortcut(parentId))); menu.Items.Add(Menu("フォルダを走査して一括登録", () => _app.ShowEditor(_app.SelectedTab?.Id)));
+        menu.Items.Add(Menu(UiText.Get("グループを追加"), () => AddGroup(parentId)));
+        menu.Items.Add(Menu(UiText.Get("区切り線を追加"), () => AddSeparator(parentId)));
+        if (web) { menu.Items.Add(Menu(UiText.Get("URLを追加"), () => AddUrl(parentId))); return; }
+        menu.Items.Add(Menu(UiText.Get("ファイルを追加"), () => AddFile(parentId))); menu.Items.Add(Menu(UiText.Get("Directory参照追加（UNC可）"), () => AddDirectory(parentId))); menu.Items.Add(Menu(UiText.Get("URLを追加"), () => AddUrl(parentId))); menu.Items.Add(Menu(UiText.Get("ショートカットを作成"), () => CreateManagedShortcut(parentId))); menu.Items.Add(Menu(UiText.Get("フォルダを走査して一括登録"), () => _app.ShowEditor(_app.SelectedTab?.Id)));
     }
     private void AddWindowsMenuNodeMenu(ContextMenu menu, LauncherNode node)
     {
-        menu.Items.Add(Menu("すべて折りたたむ", CollapseAll)); menu.Items.Add(new Separator());
+        menu.Items.Add(Menu(UiText.Get("すべて折りたたむ"), CollapseAll)); menu.Items.Add(new Separator());
         if (node is WindowsMenuGroupNode group)
         {
-            if (CanEditGroup(group)) menu.Items.Add(Menu("ショートカットを作成", () => CreateWindowsMenuShortcut(group)));
+            if (CanEditGroup(group)) menu.Items.Add(Menu(UiText.Get("ショートカットを作成"), () => CreateWindowsMenuShortcut(group)));
             return;
         }
         if (node is not WindowsMenuShortcutItem shortcut) return;
-        menu.Items.Add(Menu("名前をコピー", () => CopyText(shortcut.Name)));
-        menu.Items.Add(Menu("パスをコピー", () => CopyText(shortcut.Target)));
-        menu.Items.Add(Menu("Windowsのプロパティを開く", () => OpenProperties(shortcut)));
-        menu.Items.Add(Menu("起動記録に残さない", () => ExcludeFromUsage(shortcut)));
+        menu.Items.Add(Menu(UiText.Get("名前をコピー"), () => CopyText(shortcut.Name)));
+        menu.Items.Add(Menu(UiText.Get("パスをコピー"), () => CopyText(shortcut.Target)));
+        menu.Items.Add(Menu(UiText.Get("Windowsのプロパティを開く"), () => OpenProperties(shortcut)));
+        menu.Items.Add(Menu(UiText.Get("起動記録に残さない"), () => ExcludeFromUsage(shortcut)));
         if (!_app.WindowsMenuService.CanEdit(shortcut.Source, _app.Data.WindowsMenu)) return;
         menu.Items.Add(new Separator());
-        menu.Items.Add(Menu("名前を変更", () => RenameWindowsMenuShortcut(shortcut)));
-        menu.Items.Add(Menu("削除", () => DeleteWindowsMenuShortcut(shortcut)));
+        menu.Items.Add(Menu(UiText.Get("名前を変更"), () => RenameWindowsMenuShortcut(shortcut)));
+        menu.Items.Add(Menu(UiText.Get("削除"), () => DeleteWindowsMenuShortcut(shortcut)));
     }
     private bool CanEditGroup(WindowsMenuGroupNode group) =>
         group.CurrentUserPath is not null && _app.WindowsMenuService.CanEdit(WindowsMenuSource.CurrentUser, _app.Data.WindowsMenu) ||
@@ -419,9 +426,9 @@ public partial class MainWindow : Window
     private void CreateWindowsMenuShortcut(WindowsMenuGroupNode? parent)
     {
         if (!TrySelectWindowsMenuSource(parent, out var source)) return;
-        var open = new OpenFileDialog { Title = "ショートカットの起動対象", CheckFileExists = true, Filter = DirectoryCandidateRules.FileItemDialogFilter };
+        var open = new OpenFileDialog { Title = UiText.Get("ショートカットの起動対象"), CheckFileExists = true, Filter = DirectoryCandidateRules.FileItemDialogFilter };
         if (ShowDialog(open.ShowDialog) != true) return;
-        var dialog = new TextPromptDialog("Start Menuのショートカットを作成", "表示名", DirectoryCandidateRules.DefaultShortcutDisplayName(open.FileName)) { Owner = this };
+        var dialog = new TextPromptDialog(UiText.Get("Start Menuのショートカットを作成"), UiText.Get("表示名"), DirectoryCandidateRules.DefaultShortcutDisplayName(open.FileName)) { Owner = this };
         if (ShowDialog(dialog.ShowDialog) != true) return;
         try
         {
@@ -436,10 +443,10 @@ public partial class MainWindow : Window
         var current = _app.WindowsMenuService.CanEdit(WindowsMenuSource.CurrentUser, _app.Data.WindowsMenu) && (parent is null || parent.CurrentUserPath is not null);
         var allUsers = _app.WindowsMenuService.CanEdit(WindowsMenuSource.AllUsers, _app.Data.WindowsMenu) && (parent is null || parent.AllUsersPath is not null);
         source = WindowsMenuSource.CurrentUser;
-        if (!current && !allUsers) { ShowDialog(() => MessageBox.Show("この場所を編集するには、設定画面でStart Menu編集を許可してください。", "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Information)); return false; }
+        if (!current && !allUsers) { ShowDialog(() => MessageBox.Show(UiText.Get("この場所を編集するには、設定画面でStart Menu編集を許可してください。"), "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Information)); return false; }
         if (current && !allUsers) return true;
         if (!current) { source = WindowsMenuSource.AllUsers; return true; }
-        var selected = ShowDialog(() => MessageBox.Show("ショートカットの作成先を選んでください。\n［はい］: 現在のユーザー用\n［いいえ］: 全ユーザー用", "OpenGepa", MessageBoxButton.YesNoCancel, MessageBoxImage.Question));
+        var selected = ShowDialog(() => MessageBox.Show(UiText.Get("ショートカットの作成先を選んでください。\n［はい］: 現在のユーザー用\n［いいえ］: 全ユーザー用"), "OpenGepa", MessageBoxButton.YesNoCancel, MessageBoxImage.Question));
         if (selected == MessageBoxResult.Cancel) return false;
         source = selected == MessageBoxResult.Yes ? WindowsMenuSource.CurrentUser : WindowsMenuSource.AllUsers;
         return true;
@@ -450,8 +457,8 @@ public partial class MainWindow : Window
     }
     private void DeleteWindowsMenuShortcut(WindowsMenuShortcutItem shortcut)
     {
-        var source = shortcut.Source == WindowsMenuSource.CurrentUser ? "現在のユーザー用 Start Menu" : "全ユーザー用 Start Menu";
-        if (ShowDialog(() => MessageBox.Show($"{source} の「{shortcut.Name}」を削除しますか？\nこの操作は元に戻せません。", "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)) != MessageBoxResult.Yes) return;
+        var source = shortcut.Source == WindowsMenuSource.CurrentUser ? UiText.Get("現在のユーザー用 Start Menu") : UiText.Get("全ユーザー用 Start Menu");
+        if (ShowDialog(() => MessageBox.Show(UiText.Format("{0} の「{1}」を削除しますか？\nこの操作は元に戻せません。", source, shortcut.Name), "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)) != MessageBoxResult.Yes) return;
         try { _app.WindowsMenuService.DeleteShortcut(shortcut, _app.Data.WindowsMenu); RefreshSpecialTab(); }
         catch (Exception ex) { ShowDialog(() => MessageBox.Show(ex.Message, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error)); }
     }
@@ -465,7 +472,7 @@ public partial class MainWindow : Window
     private void ExpandAllStoreApps() { ExpandAll(); CaptureExpanded(_renderedTabId); }
     private static void CopyText(string text) { try { System.Windows.Clipboard.SetText(text); } catch (Exception) { } }
     private void ClearSearch_Click(object sender, RoutedEventArgs e) => SearchText.Clear();
-    private void AddGroup(string? parentId) { var d = new TextPromptDialog("グループを追加", "名前") { Owner = this }; if (ShowDialog(d.ShowDialog) == true) AddNode(new GroupNode { Name = d.Value }, parentId); }
+    private void AddGroup(string? parentId) { var d = new TextPromptDialog(UiText.Get("グループを追加"), UiText.Get("名前")) { Owner = this }; if (ShowDialog(d.ShowDialog) == true) AddNode(new GroupNode { Name = d.Value }, parentId); }
     private void AddSeparator(string? parentId) => AddNode(new SeparatorItem(), parentId);
     private void ExcludeFromUsage(LauncherNode node)
     {
@@ -473,14 +480,14 @@ public partial class MainWindow : Window
     }
     private void DeleteHistoryTarget(UsageDisplayItem usage)
     {
-        if (ShowDialog(() => MessageBox.Show($"「{usage.Name}」の起動履歴をすべて削除しますか？\n使用頻度は変更しません。この操作は元に戻せません。", "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)) != MessageBoxResult.Yes) return;
+        if (ShowDialog(() => MessageBox.Show(UiText.Format("「{0}」の起動履歴をすべて削除しますか？\n使用頻度は変更しません。この操作は元に戻せません。", usage.Name), "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)) != MessageBoxResult.Yes) return;
         if (!_app.UsageService.TryRemoveHistoryTarget(usage.UsageKey, out var error)) ShowDialog(() => MessageBox.Show(error, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error));
     }
     private void ResolveShortcutTarget(FileItem file)
     {
         if (!_app.ManagedShortcutService.TryReadTarget(file.Target, out var details, out var error)) { ShowDialog(() => MessageBox.Show(error, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Warning)); return; }
         var lost = ShortcutConversionRules.DescribeLostSettings(details!);
-        if (lost is not null && ShowDialog(() => MessageBox.Show($"「{file.Name}」をショートカットの実体参照へ変更すると、次の設定は引き継がれません。\n\n{lost}\n\n続行しますか？", "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)) != MessageBoxResult.Yes) return;
+        if (lost is not null && ShowDialog(() => MessageBox.Show(UiText.Format("「{0}」をショートカットの実体参照へ変更すると、次の設定は引き継がれません。\n\n{1}\n\n続行しますか？", file.Name, lost), "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)) != MessageBoxResult.Yes) return;
         if (!_app.TryResolveShortcutFileItem(SelectedTabId, file.Id, file.Target, details!.Target, out error)) ShowDialog(() => MessageBox.Show(error, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error));
     }
     private void ConvertToManagedShortcut(FileItem file)
@@ -489,21 +496,21 @@ public partial class MainWindow : Window
     }
     private void AddFile(string? parentId)
     {
-        var open = new OpenFileDialog { Title = "登録するファイル", CheckFileExists = true, Filter = DirectoryCandidateRules.FileItemDialogFilter }; if (ShowDialog(open.ShowDialog) != true) return;
-        var d = new ItemDialog("ファイルを追加", DirectoryCandidateRules.DefaultDisplayName(open.FileName), open.FileName, true) { Owner = this }; if (ShowDialog(d.ShowDialog) != true) return;
+        var open = new OpenFileDialog { Title = UiText.Get("登録するファイル"), CheckFileExists = true, Filter = DirectoryCandidateRules.FileItemDialogFilter }; if (ShowDialog(open.ShowDialog) != true) return;
+        var d = new ItemDialog(UiText.Get("ファイルを追加"), DirectoryCandidateRules.DefaultDisplayName(open.FileName), open.FileName, true) { Owner = this }; if (ShowDialog(d.ShowDialog) != true) return;
         var file = new FileItem { Name = d.ItemName, Target = d.Target }; AddNode(file, parentId); var icon = _app.IconService.TryExtract(file.Target, file.Name); if (icon is not null) SetNodeIcon(file.Id, icon);
     }
     private void AddDirectory(string? parentId)
     {
-        using var folder = new System.Windows.Forms.FolderBrowserDialog { Description = "参照するDirectory（UNC可）" }; _dialogOpen = true; System.Windows.Forms.DialogResult result; try { result = folder.ShowDialog(); } finally { _dialogOpen = false; } if (result != System.Windows.Forms.DialogResult.OK) return;
-        var d = new ItemDialog("Directory参照追加（UNC可）", "", folder.SelectedPath, true, showName: false) { Owner = this }; if (ShowDialog(d.ShowDialog) == true) AddNode(new DirectoryItem { Target = d.Target }, parentId);
+        using var folder = new System.Windows.Forms.FolderBrowserDialog { Description = UiText.Get("参照するDirectory（UNC可）") }; _dialogOpen = true; System.Windows.Forms.DialogResult result; try { result = folder.ShowDialog(); } finally { _dialogOpen = false; } if (result != System.Windows.Forms.DialogResult.OK) return;
+        var d = new ItemDialog(UiText.Get("Directory参照追加（UNC可）"), "", folder.SelectedPath, true, showName: false) { Owner = this }; if (ShowDialog(d.ShowDialog) == true) AddNode(new DirectoryItem { Target = d.Target }, parentId);
     }
-    private void AddUrl(string? parentId) { var d = new ItemDialog("URLを追加", "", "", true) { Owner = this }; if (ShowDialog(d.ShowDialog) == true) { var url = new UrlItem { Name = d.ItemName, Target = d.Target }; var tabId = SelectedTabId; AddNode(url, parentId); _ = FetchUrlIcon(url, tabId); } }
+    private void AddUrl(string? parentId) { var d = new ItemDialog(UiText.Get("URLを追加"), "", "", true) { Owner = this }; if (ShowDialog(d.ShowDialog) == true) { var url = new UrlItem { Name = d.ItemName, Target = d.Target }; var tabId = SelectedTabId; AddNode(url, parentId); _ = FetchUrlIcon(url, tabId); } }
     private void CreateManagedShortcut(string? parentId)
     {
-        var open = new OpenFileDialog { Title = "ショートカットの起動対象", CheckFileExists = true, Filter = DirectoryCandidateRules.FileItemDialogFilter };
+        var open = new OpenFileDialog { Title = UiText.Get("ショートカットの起動対象"), CheckFileExists = true, Filter = DirectoryCandidateRules.FileItemDialogFilter };
         if (ShowDialog(open.ShowDialog) != true) return;
-        var dialog = new TextPromptDialog("ショートカットを作成", "表示名", DirectoryCandidateRules.DefaultShortcutDisplayName(open.FileName)) { Owner = this };
+        var dialog = new TextPromptDialog(UiText.Get("ショートカットを作成"), UiText.Get("表示名"), DirectoryCandidateRules.DefaultShortcutDisplayName(open.FileName)) { Owner = this };
         if (ShowDialog(dialog.ShowDialog) != true) return;
         if (!_app.TryCreateManagedShortcut(SelectedTabId, parentId, open.FileName, dialog.Value, out var item, out var error)) { ShowDialog(() => MessageBox.Show(error, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error)); return; }
         var icon = _app.IconService.TryExtract(item!.Target, item.Name); if (icon is not null) SetNodeIcon(item.Id, icon);
@@ -511,7 +518,7 @@ public partial class MainWindow : Window
     }
     private void AddNode(LauncherNode node, string? parentId)
     {
-        var tabId = _app.SelectedTab?.Id; if (tabId is null || _app.SelectedTab?.IsSystemTab == true) return; Commit(data => { var tab = data.Tabs.First(t => t.Id == tabId); var target = parentId is null ? tab.Children : (FindNode(tab.Children, parentId) as GroupNode)?.Children ?? throw new InvalidDataException("登録先Groupが見つかりません。"); node.Order = target.Count; target.Add(node); });
+        var tabId = _app.SelectedTab?.Id; if (tabId is null || _app.SelectedTab?.IsSystemTab == true) return; Commit(data => { var tab = data.Tabs.First(t => t.Id == tabId); var target = parentId is null ? tab.Children : (FindNode(tab.Children, parentId) as GroupNode)?.Children ?? throw new InvalidDataException(UiText.Get("登録先Groupが見つかりません。")); node.Order = target.Count; target.Add(node); });
     }
     private void RenameNode(LauncherNode node) => Dispatcher.BeginInvoke(() => BeginInlineRename(node));
     private bool CanInlineRename(LauncherNode node) => node switch
@@ -553,38 +560,38 @@ public partial class MainWindow : Window
         }
         Commit(data => { var found = FindNode(data.Tabs.First(t => t.Id == SelectedTabId).Children, node.Id); if (found is GroupNode group) group.Name = text.Text; else if (found is NamedLauncherItem item) item.Name = text.Text; });
     }
-    private void ChangeTarget(NamedLauncherItem node) { var d = new TextPromptDialog(node is UrlItem ? "URLを変更" : "起動対象を変更", "対象", node.Target) { Owner = this }; if (ShowDialog(d.ShowDialog) == true) Commit(data => { var found = (NamedLauncherItem)FindNode(data.Tabs.First(t => t.Id == SelectedTabId).Children, node.Id)!; found.Target = d.Value; if (found is FileItem file) file.IsTargetMissing = false; }); }
-    private void ChangeDirectoryTarget(DirectoryItem node) { var d = new TextPromptDialog("参照先を変更", "対象", node.Target) { Owner = this }; if (ShowDialog(d.ShowDialog) == true) Commit(data => ((DirectoryItem)FindNode(data.Tabs.First(t => t.Id == SelectedTabId).Children, node.Id)!).Target = d.Value); }
+    private void ChangeTarget(NamedLauncherItem node) { var d = new TextPromptDialog(node is UrlItem ? UiText.Get("URLを変更") : UiText.Get("起動対象を変更"), UiText.Get("対象"), node.Target) { Owner = this }; if (ShowDialog(d.ShowDialog) == true) Commit(data => { var found = (NamedLauncherItem)FindNode(data.Tabs.First(t => t.Id == SelectedTabId).Children, node.Id)!; found.Target = d.Value; if (found is FileItem file) file.IsTargetMissing = false; }); }
+    private void ChangeDirectoryTarget(DirectoryItem node) { var d = new TextPromptDialog(UiText.Get("参照先を変更"), UiText.Get("対象"), node.Target) { Owner = this }; if (ShowDialog(d.ShowDialog) == true) Commit(data => ((DirectoryItem)FindNode(data.Tabs.First(t => t.Id == SelectedTabId).Children, node.Id)!).Target = d.Value); }
     private void ChangeNodeIcon(LauncherNode node)
     {
-        var dialog = new OpenFileDialog { Title = "アイコンに使う画像", Filter = "画像|*.png;*.jpg;*.jpeg;*.bmp;*.ico" }; if (ShowDialog(dialog.ShowDialog) != true) return;
+        var dialog = new OpenFileDialog { Title = UiText.Get("アイコンに使う画像"), Filter = UiText.Get("画像|*.png;*.jpg;*.jpeg;*.bmp;*.ico") }; if (ShowDialog(dialog.ShowDialog) != true) return;
         try { SetNodeIcon(node.Id, _app.IconService.ImportImage(dialog.FileName, DataValidator.NodeLabel(node))); } catch (Exception ex) { ShowDialog(() => MessageBox.Show(ex.Message, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error)); }
     }
-    private void RetryNodeIcon(FileItem node) { var icon = _app.IconService.TryExtract(node.Target, node.Name); if (icon is null) { ShowDialog(() => MessageBox.Show("対象ファイルからアイコンを取得できませんでした。", "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Warning)); return; } SetNodeIcon(node.Id, icon); }
+    private void RetryNodeIcon(FileItem node) { var icon = _app.IconService.TryExtract(node.Target, node.Name); if (icon is null) { ShowDialog(() => MessageBox.Show(UiText.Get("対象ファイルからアイコンを取得できませんでした。"), "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Warning)); return; } SetNodeIcon(node.Id, icon); }
     private async Task FetchUrlIcon(UrlItem node, string tabId)
     {
         var result = await _app.SiteIconService.TryFetchAsync(node.Target, node.Name);
-        if (!result.IsSuccess) { var dialog = new DiagnosticDialog("OpenGepa - URLアイコン診断", $"サイトのアイコンを取得できませんでした。\n対象: {node.Target}", result.Error ?? "詳細はありません。") { Owner = this }; ShowDialog(dialog.ShowDialog); return; }
+        if (!result.IsSuccess) { var dialog = new DiagnosticDialog(UiText.Get("OpenGepa - URLアイコン診断"), UiText.Format("サイトのアイコンを取得できませんでした。\n対象: {0}", node.Target), result.Error ?? UiText.Get("詳細はありません。")) { Owner = this }; ShowDialog(dialog.ShowDialog); return; }
         Commit(data => { var tab = data.Tabs.FirstOrDefault(t => t.Id == tabId); var found = tab is null ? null : FindNode(tab.Children, node.Id); if (found is not null) found.Icon = result.IconPath; });
     }
     private void FetchSpecifiedUrlIcon(UrlItem node, string tabId)
     {
-        var dialog = new TextPromptDialog("アイコンURLを指定して取得", "アイコンURL（相対URL可）") { Owner = this };
+        var dialog = new TextPromptDialog(UiText.Get("アイコンURLを指定して取得"), UiText.Get("アイコンURL（相対URL可）")) { Owner = this };
         if (ShowDialog(dialog.ShowDialog) != true) return;
         if (_app.QueueSpecifiedBookmarkIcon(tabId, node, dialog.Value)) return;
-        ShowDialog(() => MessageBox.Show("HTTPまたはHTTPSのアイコンURLを指定してください。\n相対URLは、このブックマークのURLを基準に解決します。", "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Warning));
+        ShowDialog(() => MessageBox.Show(UiText.Get("HTTPまたはHTTPSのアイコンURLを指定してください。\n相対URLは、このブックマークのURLを基準に解決します。"), "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Warning));
     }
     private async Task FetchPageTitle(UrlItem node, string tabId)
     {
         var result = await _app.SiteIconService.TryFetchPageTitleAsync(node.Target);
-        if (!result.IsSuccess) { ShowDialog(() => MessageBox.Show("ページタイトルを取得できませんでした。", "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Warning)); return; }
+        if (!result.IsSuccess) { ShowDialog(() => MessageBox.Show(UiText.Get("ページタイトルを取得できませんでした。"), "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Warning)); return; }
         Commit(data => { var tab = data.Tabs.FirstOrDefault(t => t.Id == tabId); var found = tab is null ? null : FindNode(tab.Children, node.Id) as UrlItem; if (found is not null) found.Name = UrlRegistrationRules.UniqueName(result.Value!, FindContainingCollection(tab!.Children, found.Id)!, found.Id); });
     }
     private static ObservableCollection<LauncherNode>? FindContainingCollection(ObservableCollection<LauncherNode> nodes, string id)
     { if (nodes.Any(x => x.Id == id)) return nodes; foreach (var group in nodes.OfType<GroupNode>()) { var found = FindContainingCollection(group.Children, id); if (found is not null) return found; } return null; }
     private void SetNodeIcon(string id, string? icon) => Commit(data => FindNode(data.Tabs.First(t => t.Id == SelectedTabId).Children, id)!.Icon = icon);
-    private void OpenProperties(FileItem node) { if (!_app.LaunchService.OpenProperties(new WindowInteropHelper(this).Handle, node.Target)) ShowDialog(() => MessageBox.Show("Windowsのプロパティを開けませんでした。", "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error)); }
-    private void DeleteNode(LauncherNode node) { if (ShowDialog(() => MessageBox.Show($"「{DataValidator.NodeLabel(node)}」を削除しますか？\nこの操作は元に戻せません。", "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning)) == MessageBoxResult.Yes) Commit(data => { var tab = data.Tabs.First(t => t.Id == SelectedTabId); RemoveNode(tab.Children, node.Id); NormalizeOrders(tab.Children); }); }
+    private void OpenProperties(FileItem node) { if (!_app.LaunchService.OpenProperties(new WindowInteropHelper(this).Handle, node.Target)) ShowDialog(() => MessageBox.Show(UiText.Get("Windowsのプロパティを開けませんでした。"), "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error)); }
+    private void DeleteNode(LauncherNode node) { if (ShowDialog(() => MessageBox.Show(UiText.Format("「{0}」を削除しますか？\nこの操作は元に戻せません。", DataValidator.NodeLabel(node)), "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning)) == MessageBoxResult.Yes) Commit(data => { var tab = data.Tabs.First(t => t.Id == SelectedTabId); RemoveNode(tab.Children, node.Id); NormalizeOrders(tab.Children); }); }
 
     private void TabsList_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
@@ -599,26 +606,26 @@ public partial class MainWindow : Window
         {
             AddNewTabItems(menu);
             menu.Items.Add(new Separator());
-            menu.Items.Add(Menu("設定", _app.ShowSettings));
-            menu.Items.Add(Menu("このアプリについて", ShowAbout));
+            menu.Items.Add(Menu(UiText.Get("設定"), _app.ShowSettings));
+            menu.Items.Add(Menu(UiText.Get("このアプリについて"), ShowAbout));
         }
         else if (tab.IsSystemTab)
         {
-            if (tab.Kind is not LauncherTabKinds.History and not LauncherTabKinds.Frequency) { menu.Items.Add(Menu("更新", RefreshSpecialTab)); menu.Items.Add(new Separator()); }
-            menu.Items.Add(Menu("設定", _app.ShowSettings)); AddNewTabItems(menu);
+            if (tab.Kind is not LauncherTabKinds.History and not LauncherTabKinds.Frequency) { menu.Items.Add(Menu(UiText.Get("更新"), RefreshSpecialTab)); menu.Items.Add(new Separator()); }
+            menu.Items.Add(Menu(UiText.Get("設定"), _app.ShowSettings)); AddNewTabItems(menu);
         }
         else
         {
-            menu.Items.Add(Menu("このランチャーを編集", () => _app.ShowEditor(tab.Id))); menu.Items.Add(Menu("このランチャーを複製", () => DuplicateTab(tab))); menu.Items.Add(Menu("このランチャーの説明を表示・編集", () => EditDescription(tab, null)));
-            if (tab.IsWebTab) { menu.Items.Add(new Separator()); menu.Items.Add(Menu("📤 ブックマークHTMLをエクスポート", () => ExportBookmarks(tab))); }
-            menu.Items.Add(new Separator()); menu.Items.Add(Menu("名前を変更", () => RenameTab(tab))); menu.Items.Add(Menu("アイコンを変更", () => ChangeTabIcon(tab))); menu.Items.Add(Menu("アイコンを標準に戻す", () => Commit(d => d.Tabs.First(x => x.Id == tab.Id).Icon = null))); menu.Items.Add(Menu("非表示にする", () => Commit(d => d.Tabs.First(x => x.Id == tab.Id).IsVisible = false))); menu.Items.Add(Menu("削除", () => DeleteTab(tab))); menu.Items.Add(new Separator()); menu.Items.Add(Menu("設定", _app.ShowSettings)); AddNewTabItems(menu);
+            menu.Items.Add(Menu(UiText.Get("このランチャーを編集"), () => _app.ShowEditor(tab.Id))); menu.Items.Add(Menu(UiText.Get("このランチャーを複製"), () => DuplicateTab(tab))); menu.Items.Add(Menu(UiText.Get("このランチャーの説明を表示・編集"), () => EditDescription(tab, null)));
+            if (tab.IsWebTab) { menu.Items.Add(new Separator()); menu.Items.Add(Menu(UiText.Get("📤 ブックマークHTMLをエクスポート"), () => ExportBookmarks(tab))); }
+            menu.Items.Add(new Separator()); menu.Items.Add(Menu(UiText.Get("名前を変更"), () => RenameTab(tab))); menu.Items.Add(Menu(UiText.Get("アイコンを変更"), () => ChangeTabIcon(tab))); menu.Items.Add(Menu(UiText.Get("アイコンを標準に戻す"), () => Commit(d => d.Tabs.First(x => x.Id == tab.Id).Icon = null))); menu.Items.Add(Menu(UiText.Get("非表示にする"), () => Commit(d => d.Tabs.First(x => x.Id == tab.Id).IsVisible = false))); menu.Items.Add(Menu(UiText.Get("削除"), () => DeleteTab(tab))); menu.Items.Add(new Separator()); menu.Items.Add(Menu(UiText.Get("設定"), _app.ShowSettings)); AddNewTabItems(menu);
         }
         TabsList.ContextMenu = menu; if (keyboard) OpenContextMenu(menu, target); else menu.IsOpen = true;
     }
     private void ShowAbout()
     {
         var version = ApplicationVersionRules.Display(GetType().Assembly.GetName().Version);
-        ShowDialog(() => MessageBox.Show($"OpenGepa {version}", "このアプリについて", MessageBoxButton.OK, MessageBoxImage.Information));
+        ShowDialog(() => MessageBox.Show($"OpenGepa {version}", UiText.Get("このアプリについて"), MessageBoxButton.OK, MessageBoxImage.Information));
     }
     private void TabsList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
@@ -645,8 +652,8 @@ public partial class MainWindow : Window
         var after = e.GetPosition(container).Y > container.ActualHeight / 2; var targetId = target.Id;
         Commit(data => LauncherReorderRules.MoveTab(data, sourceId, targetId, after)); e.Handled = true;
     }
-    private void AddNewTabItems(ContextMenu menu) { menu.Items.Add(Menu("アプリランチャーを新規登録", () => NewTab(LauncherTabKinds.Launcher))); menu.Items.Add(Menu("Webランチャーを新規登録", () => NewTab(LauncherTabKinds.Web))); }
-    private void NewTab(string kind) { var title = kind == LauncherTabKinds.Web ? "Webランチャーの新規登録" : "アプリランチャーの新規登録"; var d = new TextPromptDialog(title, "名前") { Owner = this }; if (ShowDialog(d.ShowDialog) == true) Commit(data => { data.Tabs.Add(new LauncherTab { Name = d.Value, Kind = kind, Order = data.Tabs.Select(tab => tab.Order).DefaultIfEmpty(-1).Max() + 1 }); BuiltInTabs.Ensure(data); }); }
+    private void AddNewTabItems(ContextMenu menu) { menu.Items.Add(Menu(UiText.Get("アプリランチャーを新規登録"), () => NewTab(LauncherTabKinds.Launcher))); menu.Items.Add(Menu(UiText.Get("Webランチャーを新規登録"), () => NewTab(LauncherTabKinds.Web))); }
+    private void NewTab(string kind) { var title = kind == LauncherTabKinds.Web ? UiText.Get("Webランチャーの新規登録") : UiText.Get("アプリランチャーの新規登録"); var d = new TextPromptDialog(title, UiText.Get("名前")) { Owner = this }; if (ShowDialog(d.ShowDialog) == true) Commit(data => { data.Tabs.Add(new LauncherTab { Name = d.Value, Kind = kind, Order = data.Tabs.Select(tab => tab.Order).DefaultIfEmpty(-1).Max() + 1 }); BuiltInTabs.Ensure(data); }); }
     private void DeleteTab(LauncherTab tab) { if (ShowDialog(() => MessageBox.Show(LauncherTabDeletionRules.ConfirmationMessage(tab), "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No)) == MessageBoxResult.Yes) Commit(data => LauncherTabDeletionRules.TryDelete(data, tab.Id)); }
     private void EditDescription(LauncherTab tab, LauncherNode? node)
     {
@@ -656,43 +663,43 @@ public partial class MainWindow : Window
         {
             var mutableTab = data.Tabs.First(item => item.Id == tabId);
             if (nodeId is null) mutableTab.Description = dialog.Value;
-            else (FindNode(mutableTab.Children, nodeId) ?? throw new InvalidDataException("対象が見つかりません。")).Description = dialog.Value;
+            else (FindNode(mutableTab.Children, nodeId) ?? throw new InvalidDataException(UiText.Get("対象が見つかりません。"))).Description = dialog.Value;
         });
     }
     private System.Windows.Controls.MenuItem Menu(string title, Action action) { var item = new System.Windows.Controls.MenuItem { Header = title }; item.Click += (_, _) => action(); return item; }
-    private void RenameTab(LauncherTab tab) { var d = new TextPromptDialog("名前変更", "名前", tab.Name) { Owner = this }; if (ShowDialog(d.ShowDialog) == true) Commit(data => data.Tabs.First(x => x.Id == tab.Id).Name = d.Value); }
+    private void RenameTab(LauncherTab tab) { var d = new TextPromptDialog(UiText.Get("名前変更"), UiText.Get("名前"), tab.Name) { Owner = this }; if (ShowDialog(d.ShowDialog) == true) Commit(data => data.Tabs.First(x => x.Id == tab.Id).Name = d.Value); }
     private void DuplicateTab(LauncherTab tab) { if (!_app.TryDuplicateTab(tab.Id, out _, out var error)) ShowDialog(() => MessageBox.Show(error, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error)); }
     private void ChangeTabIcon(LauncherTab tab)
     {
-        var d = new OpenFileDialog { Title = "アイコンに使う画像", Filter = "画像|*.png;*.jpg;*.jpeg;*.bmp;*.ico" }; if (ShowDialog(d.ShowDialog) != true) return;
+        var d = new OpenFileDialog { Title = UiText.Get("アイコンに使う画像"), Filter = UiText.Get("画像|*.png;*.jpg;*.jpeg;*.bmp;*.ico") }; if (ShowDialog(d.ShowDialog) != true) return;
         try { var icon = _app.IconService.ImportImage(d.FileName, tab.Name); Commit(data => data.Tabs.First(x => x.Id == tab.Id).Icon = icon); } catch (Exception ex) { ShowDialog(() => MessageBox.Show(ex.Message, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error)); }
     }
     private void ImportBookmarks(LauncherTab tab, string? parentId)
     {
-        var dialog = new OpenFileDialog { Title = "ブックマークHTMLをインポート", Filter = "ブックマークHTML|*.html;*.htm|すべてのファイル|*.*", CheckFileExists = true };
+        var dialog = new OpenFileDialog { Title = UiText.Get("ブックマークHTMLをインポート"), Filter = UiText.Get("ブックマークHTML|*.html;*.htm|すべてのファイル|*.*"), CheckFileExists = true };
         if (ShowDialog(dialog.ShowDialog) != true) return;
         try
         {
             // Import は解析・URL検証の成功後にだけ一つの時刻Groupを追加する。
-            var destination = parentId is null ? tab.Children : (FindNode(tab.Children, parentId) as GroupNode)?.Children ?? throw new InvalidOperationException("取込先Groupが見つかりません。");
+            var destination = parentId is null ? tab.Children : (FindNode(tab.Children, parentId) as GroupNode)?.Children ?? throw new InvalidOperationException(UiText.Get("取込先Groupが見つかりません。"));
             var result = _app.WebBookmarkService.Import(dialog.FileName, destination);
             if (result.Root is not null) Commit(data =>
             {
                 var target = data.Tabs.First(value => value.Id == tab.Id);
-                var collection = parentId is null ? target.Children : (FindNode(target.Children, parentId) as GroupNode)?.Children ?? throw new InvalidOperationException("取込先Groupが見つかりません。");
+                var collection = parentId is null ? target.Children : (FindNode(target.Children, parentId) as GroupNode)?.Children ?? throw new InvalidOperationException(UiText.Get("取込先Groupが見つかりません。"));
                 result.Root.Order = collection.Count; collection.Add(result.Root);
             });
             if (result.Root is not null) _app.QueueBookmarkIcons(tab.Id, result.IconCandidates);
             if (result.Skipped.Count == 0) { ShowDialog(() => MessageBox.Show(result.Summary, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Information)); return; }
             var detail = string.Join(Environment.NewLine, result.Skipped.Select(item => $"{item.Name}: {item.Url}"));
-            var choice = ShowDialog(() => MessageBox.Show($"{result.Summary}\n{result.Skipped.Count}件はHTTP/HTTPS以外のURLのため取り込みませんでした。\n\nスキップしたURL一覧を表示しますか？", "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Information));
-            if (choice == MessageBoxResult.Yes) ShowDialog(() => new DiagnosticDialog("OpenGepa - 取り込みスキップ一覧", "HTTP/HTTPS以外のURLは取り込みませんでした。", detail) { Owner = this }.ShowDialog());
+            var choice = ShowDialog(() => MessageBox.Show(UiText.Format("{0}\n{1}件はHTTP/HTTPS以外のURLのため取り込みませんでした。\n\nスキップしたURL一覧を表示しますか？", result.Summary, result.Skipped.Count), "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Information));
+            if (choice == MessageBoxResult.Yes) ShowDialog(() => new DiagnosticDialog(UiText.Get("OpenGepa - 取り込みスキップ一覧"), UiText.Get("HTTP/HTTPS以外のURLは取り込みませんでした。"), detail) { Owner = this }.ShowDialog());
         }
         catch (Exception ex) { ShowDialog(() => MessageBox.Show(ex.Message, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error)); }
     }
     private void ExportBookmarks(LauncherTab tab)
     {
-        var dialog = new SaveFileDialog { Title = "ブックマークHTMLをエクスポート", Filter = "ブックマークHTML|*.html", FileName = $"{tab.Name}_bookmarks.html", AddExtension = true, DefaultExt = ".html", OverwritePrompt = true };
+        var dialog = new SaveFileDialog { Title = UiText.Get("ブックマークHTMLをエクスポート"), Filter = UiText.Get("ブックマークHTML|*.html"), FileName = $"{tab.Name}_bookmarks.html", AddExtension = true, DefaultExt = ".html", OverwritePrompt = true };
         if (ShowDialog(dialog.ShowDialog) != true) return;
         try { _app.WebBookmarkService.Export(dialog.FileName, tab); }
         catch (Exception ex) { ShowDialog(() => MessageBox.Show(ex.Message, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error)); }
@@ -721,7 +728,7 @@ public partial class MainWindow : Window
         return false;
     }
 
-    private string SelectedTabId => _app.SelectedTab?.Id ?? throw new InvalidOperationException("表示中のApp Launcherがありません。");
+    private string SelectedTabId => _app.SelectedTab?.Id ?? throw new InvalidOperationException(UiText.Get("表示中のApp Launcherがありません。"));
     private void FrequencyPeriodCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_refreshing || FrequencyPeriodCombo.SelectedValue is not string period || period == _app.Data.Usage.FrequencyPeriod) return;

@@ -7,9 +7,9 @@ public static class ShortcutConversionRules
     public static string? DescribeLostSettings(ShortcutTargetDetails details)
     {
         var lost = new List<string>();
-        if (!string.IsNullOrWhiteSpace(details.Arguments)) lost.Add($"起動引数: {details.Arguments}");
+        if (!string.IsNullOrWhiteSpace(details.Arguments)) lost.Add(UiText.Format("起動引数: {0}", details.Arguments));
         var targetDirectory = Path.GetDirectoryName(details.Target);
-        if (!string.IsNullOrWhiteSpace(details.WorkingDirectory) && !PathsEqual(details.WorkingDirectory, targetDirectory)) lost.Add($"作業フォルダ: {details.WorkingDirectory}");
+        if (!string.IsNullOrWhiteSpace(details.WorkingDirectory) && !PathsEqual(details.WorkingDirectory, targetDirectory)) lost.Add(UiText.Format("作業フォルダ: {0}", details.WorkingDirectory));
         return lost.Count == 0 ? null : string.Join("\n", lost.Select(value => "- " + value));
     }
 

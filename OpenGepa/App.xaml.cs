@@ -3,7 +3,6 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Runtime.InteropServices;
 using OpenGepa.Services;
-using OpenGepa.Update;
 
 namespace OpenGepa;
 
@@ -38,6 +37,8 @@ public partial class App : System.Windows.Application
             InstanceIdentity.ConfigureRoot(portableRoot);
         }
         else if (e.Args.Length != 0) { Shutdown(1); return; }
+        var dataDirectory = portableRoot is null ? AppContext.BaseDirectory : Path.Combine(portableRoot, "data");
+        UiText.LoadPreference(dataDirectory);
         _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, InstanceIdentity.ShowEventName);
         _mutex = new Mutex(true, InstanceIdentity.MutexName, out var first);
         if (!first)
@@ -51,7 +52,7 @@ public partial class App : System.Windows.Application
         {
             _mcpShutdownEvent = new EventWaitHandle(false, EventResetMode.ManualReset, InstanceIdentity.McpShutdownEventName);
             _mcpShutdownEvent.Reset();
-            Services = AppService.Create(portableRoot is null ? null : Path.Combine(portableRoot, "data"), AppContext.BaseDirectory);
+            Services = AppService.Create(dataDirectory, AppContext.BaseDirectory);
             Services.Initialize();
             EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
                 new RoutedEventHandler((sender, _) => ThemePalette.ApplyWindowChrome((Window)sender, Services.Data.Appearance)));
@@ -75,7 +76,7 @@ public partial class App : System.Windows.Application
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"OpenGepaを開始できませんでした。\n\n{ex.Message}", "OpenGepa",
+            MessageBox.Show(UiText.Format("OpenGepaを開始できませんでした。\n\n{0}", ex.Message), "OpenGepa",
                 MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
         }
@@ -123,7 +124,7 @@ public partial class App : System.Windows.Application
         {
             using var updates = new GitHubUpdates(profile); var current = typeof(App).Assembly.GetName().Version!;
             var candidate = await updates.CheckAsync(new Version(current.Major, current.Minor, current.Build), CancellationToken.None);
-            if (candidate is null || MessageBox.Show($"OpenGepa {candidate.Version} へ更新しますか？\n\n{candidate.Notes}", "アプリの更新", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            if (candidate is null || MessageBox.Show(UiText.Format("OpenGepa {0} へ更新しますか？\n\n{1}", candidate.Version, candidate.Notes), UiText.Get("アプリの更新"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             await updates.StageAsync(candidate, layout, CancellationToken.None);
             ExitForUpdate();
         }
@@ -141,7 +142,7 @@ public partial class App : System.Windows.Application
         foreach (var window in Windows.Cast<Window>().ToArray()) window.Close();
         _tray?.Dispose();
         var mcpPipeServer = _mcpPipeServer; _mcpPipeServer = null; mcpPipeServer?.Dispose();
-        try { Services.FlushPersistence(); } catch (Exception ex) { MessageBox.Show($"設定の保存に失敗しました。\n\n{ex.Message}", "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error); }
+        try { Services.FlushPersistence(); } catch (Exception ex) { MessageBox.Show(UiText.Format("設定の保存に失敗しました。\n\n{0}", ex.Message), "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error); }
         Shutdown(exitCode);
     }
 

@@ -2,7 +2,6 @@ using System.Windows;
 using Microsoft.Win32;
 using OpenGepa.Models;
 using OpenGepa.Services;
-using OpenGepa.Update;
 
 namespace OpenGepa;
 
@@ -25,17 +24,18 @@ public partial class SettingsWindow : Window
         selectedTabId ??= (TabsList.SelectedItem as LauncherTab)?.Id;
         _refreshing = true; StartupCheck.IsChecked = _app.StartupService.IsEnabled; var tabs = _app.Data.Tabs.OrderBy(t => t.Order).ToList(); TabsList.ItemsSource = tabs;
         TabsList.SelectedItem = tabs.FirstOrDefault(tab => tab.Id == selectedTabId);
+        DisplayLanguageCombo.SelectedValue = UiText.ReadPreference(_app.Paths.BaseDirectory);
         var appearance = _app.Data.Appearance; ThemeCombo.SelectedValue = appearance.Theme; GroupBackgroundText.Text = appearance.GroupBackgroundColor; GroupForegroundText.Text = appearance.GroupForegroundColor; ItemBackgroundText.Text = appearance.LauncherItemBackgroundColor; ItemForegroundText.Text = appearance.LauncherItemForegroundColor; var custom = appearance.Theme == "custom"; GroupBackgroundText.IsEnabled = custom; GroupForegroundText.IsEnabled = custom; ItemBackgroundText.IsEnabled = custom; ItemForegroundText.IsEnabled = custom; CustomAppearancePanel.IsEnabled = custom;
-        GroupIconPath.Text = _app.IconSetService.GetDefaultIcon("group") ?? _app.Data.DefaultIcons.GroupIcon ?? "標準";
-        DirectoryIconPath.Text = _app.IconSetService.GetDefaultIcon("directory") ?? _app.Data.DefaultIcons.DirectoryIcon ?? "標準";
-        UrlIconPath.Text = _app.IconSetService.GetDefaultIcon("url") ?? _app.Data.DefaultIcons.UrlIcon ?? "標準";
-        TrayIconPath.Text = _app.IconSetService.GetOpenGepaIcon() ?? _app.Data.DefaultIcons.TrayIcon ?? "アプリ標準";
+        GroupIconPath.Text = _app.IconSetService.GetDefaultIcon("group") ?? _app.Data.DefaultIcons.GroupIcon ?? UiText.Get("標準");
+        DirectoryIconPath.Text = _app.IconSetService.GetDefaultIcon("directory") ?? _app.Data.DefaultIcons.DirectoryIcon ?? UiText.Get("標準");
+        UrlIconPath.Text = _app.IconSetService.GetDefaultIcon("url") ?? _app.Data.DefaultIcons.UrlIcon ?? UiText.Get("標準");
+        TrayIconPath.Text = _app.IconSetService.GetOpenGepaIcon() ?? _app.Data.DefaultIcons.TrayIcon ?? UiText.Get("アプリ標準");
         GroupIconDelete.IsEnabled = _app.IconSetService.HasDefaultIcon("group"); DirectoryIconDelete.IsEnabled = _app.IconSetService.HasDefaultIcon("directory"); UrlIconDelete.IsEnabled = _app.IconSetService.HasDefaultIcon("url"); TrayIconDelete.IsEnabled = _app.IconSetService.HasOpenGepaIcon;
         PositionModeCombo.SelectedValue = _app.Data.LauncherWindow.PositionMode;
         FileItemClickCombo.SelectedValue = _app.Data.ItemLaunch.FileItemClickCount.ToString(); DirectoryItemClickCombo.SelectedValue = _app.Data.ItemLaunch.DirectoryItemClickCount.ToString(); UrlItemClickCombo.SelectedValue = _app.Data.ItemLaunch.UrlItemClickCount.ToString();
         WindowsMenuCurrentEditCheck.IsChecked = _app.Data.WindowsMenu.AllowCurrentUserEdit; WindowsMenuAllUsersEditCheck.IsChecked = _app.Data.WindowsMenu.AllowAllUsersEdit;
         FoldersFirstRadio.IsChecked = _app.Data.WindowsMenu.FoldersFirst; ShortcutsFirstRadio.IsChecked = !_app.Data.WindowsMenu.FoldersFirst;
-        PresetItemsList.ItemsSource = _app.PresetService.AvailableDefinitions().Select(item => new PresetVisibilityRow { Id = item.Id, Name = $"{item.Group.Replace("/", " / ")} / {item.Name}", IsVisible = !_app.Data.Presets.HiddenItemIds.Contains(item.Id) }).ToList();
+        PresetItemsList.ItemsSource = _app.PresetService.AvailableDefinitions().Select(item => new PresetVisibilityRow { Id = item.Id, Name = $"{string.Join(" / ", item.Group.Split('/').Select(UiText.Get))} / {UiText.Get(item.Name)}", IsVisible = !_app.Data.Presets.HiddenItemIds.Contains(item.Id) }).ToList();
         McpEnabledCheck.IsChecked = _app.Data.Mcp.Enabled; McpLaunchCheck.IsChecked = _app.Data.Mcp.AllowLaunch; McpDescriptionEditCheck.IsChecked = _app.Data.Mcp.AllowDescriptionEdit; McpPermissionsPanel.IsEnabled = _app.Data.Mcp.Enabled;
         McpExecutablePathText.Text = Path.GetFullPath(Path.Combine(InstanceIdentity.RootDirectory, "OpenGepa.Mcp.exe"));
         UsageExclusionsList.ItemsSource = _app.UsageService.GetExclusions();
@@ -44,21 +44,32 @@ public partial class SettingsWindow : Window
             Dispatcher.BeginInvoke(() => { if (TabsList.ItemContainerGenerator.ContainerFromItem(selected) is System.Windows.Controls.ListBoxItem item) item.Focus(); }, System.Windows.Threading.DispatcherPriority.Input);
     }
     private void StartupCheck_Changed(object sender, RoutedEventArgs e) { if (_refreshing) return; try { _app.StartupService.SetEnabled(StartupCheck.IsChecked == true); } catch (Exception ex) { MessageBox.Show(ex.Message, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error); RefreshData(); } }
+    private void DisplayLanguageCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (_refreshing || !IsLoaded || DisplayLanguageCombo.SelectedValue is not string language) return;
+        try { UiText.SavePreference(_app.Paths.BaseDirectory, language); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(ex.Message, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error);
+            RefreshData();
+        }
+    }
+
     private async void CheckForUpdate_Click(object sender, RoutedEventArgs e)
     {
         var profile = UpdateProfile.Load(typeof(App).Assembly); var layout = new OpenGepa.Update.UpdateLayout(InstanceIdentity.RootDirectory);
-        if (profile is null || !OpenGepa.Update.UpdateLayout.Exists(layout.StatePath)) { MessageBox.Show("署名済みポータブル版でのみ自動更新を利用できます。初回はOpenGepa 0.5.0以降の配布ZIPを手動で展開してください。", "アプリの更新", MessageBoxButton.OK, MessageBoxImage.Information); return; }
+        if (profile is null || !OpenGepa.Update.UpdateLayout.Exists(layout.StatePath)) { MessageBox.Show(UiText.Get("署名済みポータブル版でのみ自動更新を利用できます。初回はOpenGepa 0.5.0以降の配布ZIPを手動で展開してください。"), UiText.Get("アプリの更新"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
         UpdateCheckButton.IsEnabled = false;
         try
         {
             using var updates = new GitHubUpdates(profile); var current = typeof(App).Assembly.GetName().Version!; var candidate = await updates.CheckAsync(new Version(current.Major, current.Minor, current.Build), CancellationToken.None);
-            if (candidate is null) { MessageBox.Show($"現在の版 {current.Major}.{current.Minor}.{current.Build} は最新版です。", "アプリの更新", MessageBoxButton.OK, MessageBoxImage.Information); return; }
-            if (MessageBox.Show($"OpenGepa {candidate.Version} へ更新しますか？\n\n{candidate.Notes}", "アプリの更新", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-            UpdateCheckButton.Content = "更新を準備中…"; await updates.StageAsync(candidate, layout, CancellationToken.None); ((App)System.Windows.Application.Current).ExitForUpdate();
+            if (candidate is null) { MessageBox.Show(UiText.Format("現在の版 {0}.{1}.{2} は最新版です。", current.Major, current.Minor, current.Build), UiText.Get("アプリの更新"), MessageBoxButton.OK, MessageBoxImage.Information); return; }
+            if (MessageBox.Show(UiText.Format("OpenGepa {0} へ更新しますか？\n\n{1}", candidate.Version, candidate.Notes), UiText.Get("アプリの更新"), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            UpdateCheckButton.Content = UiText.Get("更新を準備中…"); await updates.StageAsync(candidate, layout, CancellationToken.None); ((App)System.Windows.Application.Current).ExitForUpdate();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Net.Http.HttpRequestException or OperationCanceledException)
-        { MessageBox.Show(ex.Message, "アプリの更新を完了できません", MessageBoxButton.OK, MessageBoxImage.Error); }
-        finally { if (IsLoaded) { UpdateCheckButton.Content = "アプリの更新を確認"; UpdateCheckButton.IsEnabled = true; } }
+        { MessageBox.Show(ex.Message, UiText.Get("アプリの更新を完了できません"), MessageBoxButton.OK, MessageBoxImage.Error); }
+        finally { if (IsLoaded) { UpdateCheckButton.Content = UiText.Get("アプリの更新を確認"); UpdateCheckButton.IsEnabled = true; } }
     }
     private void ThemeCombo_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
     {
@@ -81,16 +92,16 @@ public partial class SettingsWindow : Window
     private void DefaultIcon_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is not string kind) return;
-        var dialog = new OpenFileDialog { Title = "既定アイコン", Filter = "画像|*.png;*.jpg;*.jpeg;*.bmp;*.ico" };
+        var dialog = new OpenFileDialog { Title = UiText.Get("既定アイコン"), Filter = UiText.Get("画像|*.png;*.jpg;*.jpeg;*.bmp;*.ico") };
         if (dialog.ShowDialog(this) != true) return;
         try
         {
             if (kind == "tray")
             {
-                if (_app.IconSetService.HasOpenGepaIcon && MessageBox.Show("iconSet/OpenGepa.ico は既にあります。置き換えますか？", "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                if (_app.IconSetService.HasOpenGepaIcon && MessageBox.Show(UiText.Get("iconSet/OpenGepa.ico は既にあります。置き換えますか？"), "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
                 _app.IconSetService.SetOpenGepaIcon(dialog.FileName); Commit(data => data.DefaultIcons.TrayIcon = null); return;
             }
-            if (_app.IconSetService.HasDefaultIcon(kind) && MessageBox.Show($"iconSet/{kind}_default.png は既にあります。置き換えますか？", "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            if (_app.IconSetService.HasDefaultIcon(kind) && MessageBox.Show(UiText.Format("iconSet/{0}_default.png は既にあります。置き換えますか？", kind), "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             _app.IconSetService.SetDefaultIcon(kind, dialog.FileName);
             Commit(data => { if (kind == "group") data.DefaultIcons.GroupIcon = null; else if (kind == "directory") data.DefaultIcons.DirectoryIcon = null; else if (kind == "url") data.DefaultIcons.UrlIcon = null; });
         }
@@ -100,7 +111,7 @@ public partial class SettingsWindow : Window
     {
         if ((sender as FrameworkElement)?.Tag is not string kind) return;
         var relative = kind == "tray" ? "iconSet/OpenGepa.ico" : $"iconSet/{kind}_default.png";
-        if (MessageBox.Show($"既存のアイコンファイル「{relative}」を削除し、標準アイコンへ戻しますか？", "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (MessageBox.Show(UiText.Format("既存のアイコンファイル「{0}」を削除し、標準アイコンへ戻しますか？", relative), "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         try
         {
             if (kind == "tray") { _app.IconSetService.DeleteOpenGepaIcon(); Commit(data => data.DefaultIcons.TrayIcon = null); }
@@ -164,11 +175,11 @@ public partial class SettingsWindow : Window
         var ordered = _app.Data.Tabs.OrderBy(tab => tab.Order).ToList(); var selected = TabsList.SelectedItem as LauncherTab; var index = selected is null ? -1 : ordered.FindIndex(tab => tab.Id == selected.Id);
         UpButton.IsEnabled = index > 0; DownButton.IsEnabled = index >= 0 && index < ordered.Count - 1; DeleteTabButton.IsEnabled = selected is not null && LauncherTabDeletionRules.CanDelete(selected);
     }
-    private void Save_Click(object sender, RoutedEventArgs e) { var d = new SaveFileDialog { Filter = "OpenGepa Profile|*.ogp", FileName = $"OpenGepaProfile_{DateTime.Now:yyyyMMdd_HHmmssff}.ogp" }; if (d.ShowDialog(this) == true) try { _app.ProfileService.Save(d.FileName); MessageBox.Show("Profileを保存しました。", "OpenGepa"); } catch (Exception ex) { MessageBox.Show(ex.Message, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error); } }
-    private void Load_Click(object sender, RoutedEventArgs e) { var d = new OpenFileDialog { Filter = "OpenGepa Profile|*.ogp" }; if (d.ShowDialog(this) != true || MessageBox.Show("現在の設定をProfileで置き換えますか？\n\nProfileには実行ファイル、スクリプト、ショートカットへの参照が含まれることがあります。信頼できるProfileだけを読み込んでください。", "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return; try { _app.ReplaceData(_app.ProfileService.Load(d.FileName)); RefreshData(); } catch (Exception ex) { MessageBox.Show(ex.Message, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error); } }
-    private void ClearHistory_Click(object sender, RoutedEventArgs e) { if (MessageBox.Show("起動履歴をすべて削除しますか？\nこの操作は元に戻せません。", "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes) ApplyUsageChange(_app.UsageService.TryClearHistory); }
-    private void ClearFrequency_Click(object sender, RoutedEventArgs e) { if (MessageBox.Show("使用頻度をすべてリセットしますか？\nこの操作は元に戻せません。", "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes) ApplyUsageChange(_app.UsageService.TryClearFrequency); }
-    private void ClearUsage_Click(object sender, RoutedEventArgs e) { if (MessageBox.Show("起動履歴と使用頻度をすべて削除しますか？\nこの操作は元に戻せません。", "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes) ApplyUsageChange(_app.UsageService.TryClearAll); }
+    private void Save_Click(object sender, RoutedEventArgs e) { var d = new SaveFileDialog { Filter = "OpenGepa Profile|*.ogp", FileName = $"OpenGepaProfile_{DateTime.Now:yyyyMMdd_HHmmssff}.ogp" }; if (d.ShowDialog(this) == true) try { _app.ProfileService.Save(d.FileName); MessageBox.Show(UiText.Get("Profileを保存しました。"), "OpenGepa"); } catch (Exception ex) { MessageBox.Show(ex.Message, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error); } }
+    private void Load_Click(object sender, RoutedEventArgs e) { var d = new OpenFileDialog { Filter = "OpenGepa Profile|*.ogp" }; if (d.ShowDialog(this) != true || MessageBox.Show(UiText.Get("現在の設定をProfileで置き換えますか？\n\nProfileには実行ファイル、スクリプト、ショートカットへの参照が含まれることがあります。信頼できるProfileだけを読み込んでください。"), "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return; try { _app.ReplaceData(_app.ProfileService.Load(d.FileName)); RefreshData(); } catch (Exception ex) { MessageBox.Show(ex.Message, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error); } }
+    private void ClearHistory_Click(object sender, RoutedEventArgs e) { if (MessageBox.Show(UiText.Get("起動履歴をすべて削除しますか？\nこの操作は元に戻せません。"), "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes) ApplyUsageChange(_app.UsageService.TryClearHistory); }
+    private void ClearFrequency_Click(object sender, RoutedEventArgs e) { if (MessageBox.Show(UiText.Get("使用頻度をすべてリセットしますか？\nこの操作は元に戻せません。"), "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes) ApplyUsageChange(_app.UsageService.TryClearFrequency); }
+    private void ClearUsage_Click(object sender, RoutedEventArgs e) { if (MessageBox.Show(UiText.Get("起動履歴と使用頻度をすべて削除しますか？\nこの操作は元に戻せません。"), "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) == MessageBoxResult.Yes) ApplyUsageChange(_app.UsageService.TryClearAll); }
     private void RemoveExclusion_Click(object sender, RoutedEventArgs e) { if (UsageExclusionsList.SelectedItem is UsageExclusionView row) ApplyUsageChange((out string error) => _app.UsageService.TryRemoveExclusion(row.Key, out error)); }
     private void ApplyUsageChange(TryUsageChange change) { if (!change(out var error)) MessageBox.Show(error, "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Error); RefreshData(); }
     private delegate bool TryUsageChange(out string error);

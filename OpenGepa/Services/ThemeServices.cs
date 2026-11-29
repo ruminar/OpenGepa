@@ -25,18 +25,18 @@ public static class AppearanceRules
     private static readonly Regex ColorPattern = new("^#[0-9A-Fa-f]{6}$", RegexOptions.CultureInvariant);
     public static void Validate(AppearanceSettings? appearance)
     {
-        if (appearance is null) throw new InvalidDataException("外観設定がありません。");
+        if (appearance is null) throw new InvalidDataException(UiText.Get("外観設定がありません。"));
         appearance.Theme = appearance.Theme?.Trim().ToLowerInvariant() ?? "";
-        if (appearance.Theme is not ("light" or "dark" or "custom")) throw new InvalidDataException("テーマはlight、dark、customのいずれかで指定してください。");
-        appearance.GroupBackgroundColor = NormalizeColor(appearance.GroupBackgroundColor, "Group背景色");
-        appearance.GroupForegroundColor = NormalizeColor(appearance.GroupForegroundColor, "Group文字色");
-        appearance.LauncherItemBackgroundColor = NormalizeColor(appearance.LauncherItemBackgroundColor, "項目背景色");
-        appearance.LauncherItemForegroundColor = NormalizeColor(appearance.LauncherItemForegroundColor, "項目文字色");
+        if (appearance.Theme is not ("light" or "dark" or "custom")) throw new InvalidDataException(UiText.Get("テーマはlight、dark、customのいずれかで指定してください。"));
+        appearance.GroupBackgroundColor = NormalizeColor(appearance.GroupBackgroundColor, UiText.Get("Group背景色"));
+        appearance.GroupForegroundColor = NormalizeColor(appearance.GroupForegroundColor, UiText.Get("Group文字色"));
+        appearance.LauncherItemBackgroundColor = NormalizeColor(appearance.LauncherItemBackgroundColor, UiText.Get("項目背景色"));
+        appearance.LauncherItemForegroundColor = NormalizeColor(appearance.LauncherItemForegroundColor, UiText.Get("項目文字色"));
     }
     private static string NormalizeColor(string? value, string label)
     {
         var color = value?.Trim() ?? "";
-        if (!ColorPattern.IsMatch(color)) throw new InvalidDataException($"{label}は#RRGGBB形式で指定してください。");
+        if (!ColorPattern.IsMatch(color)) throw new InvalidDataException(UiText.Format("{0}は#RRGGBB形式で指定してください。", label));
         return color.ToUpperInvariant();
     }
 }

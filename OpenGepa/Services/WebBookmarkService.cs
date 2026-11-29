@@ -16,12 +16,12 @@ public sealed class WebBookmarkService
     public BookmarkImportResult Import(string path, IEnumerable<LauncherNode> existingTopLevel)
     {
         var info = new FileInfo(path);
-        if (!info.Exists) throw new FileNotFoundException("ブックマークHTMLが見つかりません。", path);
-        if (info.Length > MaxBytes) throw new InvalidDataException($"ブックマークHTMLは {MaxBytes / 1024 / 1024} MiB 以下にしてください。");
+        if (!info.Exists) throw new FileNotFoundException(UiText.Get("ブックマークHTMLが見つかりません。"), path);
+        if (info.Length > MaxBytes) throw new InvalidDataException(UiText.Format("ブックマークHTMLは {0} MiB 以下にしてください。", MaxBytes / 1024 / 1024));
         string html;
         using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
         using (var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true)) html = reader.ReadToEnd();
-        if (Encoding.UTF8.GetByteCount(html) > MaxBytes * 2) throw new InvalidDataException("ブックマークHTMLの展開後サイズが大きすぎます。");
+        if (Encoding.UTF8.GetByteCount(html) > MaxBytes * 2) throw new InvalidDataException(UiText.Get("ブックマークHTMLの展開後サイズが大きすぎます。"));
         var parsed = Parse(html);
         var imported = parsed.Nodes;
         PruneEmptyGroups(imported);
@@ -32,7 +32,7 @@ public sealed class WebBookmarkService
 
     public void Export(string path, LauncherTab tab)
     {
-        if (!tab.IsWebTab) throw new InvalidOperationException("WebランチャーだけをブックマークHTMLへ書き出せます。");
+        if (!tab.IsWebTab) throw new InvalidOperationException(UiText.Get("WebランチャーだけをブックマークHTMLへ書き出せます。"));
         using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
         using var writer = new StreamWriter(stream, new UTF8Encoding(false));
         writer.WriteLine("<!DOCTYPE NETSCAPE-Bookmark-file-1>");
@@ -44,7 +44,7 @@ public sealed class WebBookmarkService
 
     private static ParsedBookmarks Parse(string html)
     {
-        if (!Regex.IsMatch(html, "<dl\\b", RegexOptions.IgnoreCase)) throw new InvalidDataException("ブックマークHTMLのDL構造が見つかりません。");
+        if (!Regex.IsMatch(html, "<dl\\b", RegexOptions.IgnoreCase)) throw new InvalidDataException(UiText.Get("ブックマークHTMLのDL構造が見つかりません。"));
         var root = new ObservableCollection<LauncherNode>();
         var skipped = new List<SkippedBookmark>();
         var iconCandidates = new List<BookmarkIconCandidate>();
@@ -58,7 +58,7 @@ public sealed class WebBookmarkService
             {
                 if (pendingGroup is not null)
                 {
-                    if (stack.Count - 1 >= MaxDepth) throw new InvalidDataException($"ブックマークの階層は {MaxDepth} 階層以下にしてください。");
+                    if (stack.Count - 1 >= MaxDepth) throw new InvalidDataException(UiText.Format("ブックマークの階層は {0} 階層以下にしてください。", MaxDepth));
                     stack.Add(pendingGroup.Children); pendingGroup = null;
                 }
                 continue;
@@ -71,13 +71,13 @@ public sealed class WebBookmarkService
             }
             if (token.Groups["hr"].Success)
             {
-                if (++nodes > MaxNodes) throw new InvalidDataException($"ブックマークの項目数は {MaxNodes:N0} 件以下にしてください。");
-                if (pendingGroup is not null) throw new InvalidDataException("ブックマークHTMLのGroup階層が不正です。");
+                if (++nodes > MaxNodes) throw new InvalidDataException(UiText.Format("ブックマークの項目数は {0:N0} 件以下にしてください。", MaxNodes));
+                if (pendingGroup is not null) throw new InvalidDataException(UiText.Get("ブックマークHTMLのGroup階層が不正です。"));
                 stack[^1].Add(new SeparatorItem { Order = stack[^1].Count });
                 continue;
             }
             var tag = token.Groups["tag"].Value;
-            if (++nodes > MaxNodes) throw new InvalidDataException($"ブックマークの項目数は {MaxNodes:N0} 件以下にしてください。");
+            if (++nodes > MaxNodes) throw new InvalidDataException(UiText.Format("ブックマークの項目数は {0:N0} 件以下にしてください。", MaxNodes));
             var name = NormalizeHtmlText(token.Groups["content"].Value);
             if (tag.Equals("H3", StringComparison.OrdinalIgnoreCase))
             {
@@ -85,7 +85,7 @@ public sealed class WebBookmarkService
                 stack[^1].Add(group); pendingGroup = group;
                 continue;
             }
-            if (pendingGroup is not null) throw new InvalidDataException("ブックマークHTMLのGroup階層が不正です。");
+            if (pendingGroup is not null) throw new InvalidDataException(UiText.Get("ブックマークHTMLのGroup階層が不正です。"));
             var href = ReadAttribute(token.Groups["attrs"].Value, "href");
             var rawUrl = WebUtility.HtmlDecode(href ?? string.Empty);
             if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
@@ -112,7 +112,7 @@ public sealed class WebBookmarkService
     {
         var decoded = Regex.Replace(WebUtility.HtmlDecode(value), "<[^>]*>", string.Empty);
         decoded = Regex.Replace(decoded, "\\s+", " ").Trim();
-        if (!NameRules.IsValid(decoded, out var error)) throw new InvalidDataException($"ブックマーク名が不正です: {error}");
+        if (!NameRules.IsValid(decoded, out var error)) throw new InvalidDataException(UiText.Format("ブックマーク名が不正です: {0}", error));
         return NameRules.Normalize(decoded);
     }
 
@@ -148,13 +148,13 @@ public sealed class WebBookmarkService
                     WriteList(writer, group.Children, depth + 1);
                     break;
                 case UrlItem url:
-                    if (!Uri.TryCreate(url.Target, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)) throw new InvalidDataException($"{url.Name} のURLが不正です。");
+                    if (!Uri.TryCreate(url.Target, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)) throw new InvalidDataException(UiText.Format("{0} のURLが不正です。", url.Name));
                     writer.WriteLine($"{indent}    <DT><A HREF=\"{WebUtility.HtmlEncode(uri.AbsoluteUri)}\">{WebUtility.HtmlEncode(url.Name)}</A>");
                     break;
                 case SeparatorItem:
                     writer.WriteLine($"{indent}    <DT><HR>");
                     break;
-                default: throw new InvalidDataException("WebランチャーにはURLと区切り線以外を登録できません。");
+                default: throw new InvalidDataException(UiText.Get("WebランチャーにはURLと区切り線以外を登録できません。"));
             }
         }
         writer.WriteLine(indent + "</DL><p>");
@@ -168,7 +168,7 @@ public sealed record BookmarkImportResult(GroupNode? Root, IReadOnlyList<Skipped
 {
     public int ImportedCount => Root is null ? 0 : CountUrls(Root.Children);
     public int ImportedSeparatorCount => Root is null ? 0 : CountSeparators(Root.Children);
-    public string Summary => $"{ImportedCount:N0}件のブックマークと{ImportedSeparatorCount:N0}件の区切り線を取り込みました。";
+    public string Summary => UiText.Format("{0:N0}件のブックマークと{1:N0}件の区切り線を取り込みました。", ImportedCount, ImportedSeparatorCount);
     private static int CountUrls(IEnumerable<LauncherNode> nodes) => nodes.Sum(node => node switch { UrlItem => 1, GroupNode group => CountUrls(group.Children), _ => 0 });
     private static int CountSeparators(IEnumerable<LauncherNode> nodes) => nodes.Sum(node => node switch { SeparatorItem => 1, GroupNode group => CountSeparators(group.Children), _ => 0 });
 }

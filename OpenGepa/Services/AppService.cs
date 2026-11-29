@@ -104,7 +104,7 @@ public sealed class AppService
         Paths.EnsureWritable();
         var result = Store.Load(); Data = result.Data; ApplyTheme();
         if (result.Source is DataSource.Backup or DataSource.LastGood)
-            MessageBox.Show($"{result.Source}から設定を復旧しました。", "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(UiText.Format("{0}から設定を復旧しました。", result.Source), "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
     public IReadOnlyList<LauncherTab> VisibleTabs => Data.Tabs.Where(x => x.IsVisible).OrderBy(x => x.Order).ToList();
@@ -361,8 +361,8 @@ public sealed class AppService
         var createdId = "";
         var succeeded = TryCommit(data =>
         {
-            var source = data.Tabs.FirstOrDefault(x => x.Id == sourceId) ?? throw new InvalidDataException("複製元のApp Launcherが見つかりません。");
-            if (source.IsSystemTab) throw new InvalidDataException("特殊タブは複製できません。");
+            var source = data.Tabs.FirstOrDefault(x => x.Id == sourceId) ?? throw new InvalidDataException(UiText.Get("複製元のApp Launcherが見つかりません。"));
+            if (source.IsSystemTab) throw new InvalidDataException(UiText.Get("特殊タブは複製できません。"));
             var baseName = CopyBaseName(source.Name);
             var index = 2;
             var name = $"{baseName} ({index})";
@@ -405,14 +405,14 @@ public sealed class AppService
     }
     public bool TryResolveShortcutFileItem(string tabId, string itemId, string expectedShortcut, string target, out string error)
     {
-        if (!Path.IsPathFullyQualified(target) || !File.Exists(target)) { error = "ショートカットの実体ファイルが見つかりません。"; return false; }
+        if (!Path.IsPathFullyQualified(target) || !File.Exists(target)) { error = UiText.Get("ショートカットの実体ファイルが見つかりません。"); return false; }
         var icon = IconService.TryExtract(target, Path.GetFileNameWithoutExtension(target));
         return TryCommit(data =>
         {
-            var tab = data.Tabs.FirstOrDefault(tab => tab.Id == tabId) ?? throw new InvalidDataException("App Launcherが見つかりません。");
-            if (tab.IsSystemTab || tab.IsWebTab) throw new InvalidDataException("このタブの項目は変更できません。");
-            var file = FindNode(tab.Children, itemId) as FileItem ?? throw new InvalidDataException("FileItemが見つかりません。");
-            if (!string.Equals(file.Target, expectedShortcut, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("ショートカットの起動先が変更されています。もう一度操作してください。");
+            var tab = data.Tabs.FirstOrDefault(tab => tab.Id == tabId) ?? throw new InvalidDataException(UiText.Get("App Launcherが見つかりません。"));
+            if (tab.IsSystemTab || tab.IsWebTab) throw new InvalidDataException(UiText.Get("このタブの項目は変更できません。"));
+            var file = FindNode(tab.Children, itemId) as FileItem ?? throw new InvalidDataException(UiText.Get("FileItemが見つかりません。"));
+            if (!string.Equals(file.Target, expectedShortcut, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException(UiText.Get("ショートカットの起動先が変更されています。もう一度操作してください。"));
             file.Target = target; file.Icon = icon; file.IsTargetMissing = false;
         }, out error);
     }
@@ -421,19 +421,19 @@ public sealed class AppService
         string? shortcut = null;
         try
         {
-            var tab = Data.Tabs.FirstOrDefault(value => value.Id == tabId) ?? throw new InvalidDataException("App Launcherが見つかりません。");
-            if (tab.IsSystemTab || tab.IsWebTab) throw new InvalidDataException("このタブの項目は変更できません。");
-            var file = FindNode(tab.Children, itemId) as FileItem ?? throw new InvalidDataException("FileItemが見つかりません。");
+            var tab = Data.Tabs.FirstOrDefault(value => value.Id == tabId) ?? throw new InvalidDataException(UiText.Get("App Launcherが見つかりません。"));
+            if (tab.IsSystemTab || tab.IsWebTab) throw new InvalidDataException(UiText.Get("このタブの項目は変更できません。"));
+            var file = FindNode(tab.Children, itemId) as FileItem ?? throw new InvalidDataException(UiText.Get("FileItemが見つかりません。"));
             var originalTarget = file.Target;
-            if (originalTarget.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("ショートカットは変換できません。");
-            if (!Path.IsPathFullyQualified(originalTarget) || !File.Exists(originalTarget)) throw new FileNotFoundException("起動対象が見つかりません。", originalTarget);
+            if (originalTarget.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException(UiText.Get("ショートカットは変換できません。"));
+            if (!Path.IsPathFullyQualified(originalTarget) || !File.Exists(originalTarget)) throw new FileNotFoundException(UiText.Get("起動対象が見つかりません。"), originalTarget);
             shortcut = ManagedShortcutService.Create(originalTarget, file.Name);
             var icon = IconService.TryExtract(shortcut, file.Name);
             if (!TryCommit(data =>
             {
-                var currentTab = data.Tabs.FirstOrDefault(value => value.Id == tabId) ?? throw new InvalidDataException("App Launcherが見つかりません。");
-                var current = FindNode(currentTab.Children, itemId) as FileItem ?? throw new InvalidDataException("FileItemが見つかりません。");
-                if (!string.Equals(current.Target, originalTarget, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("起動対象が変更されています。もう一度操作してください。");
+                var currentTab = data.Tabs.FirstOrDefault(value => value.Id == tabId) ?? throw new InvalidDataException(UiText.Get("App Launcherが見つかりません。"));
+                var current = FindNode(currentTab.Children, itemId) as FileItem ?? throw new InvalidDataException(UiText.Get("FileItemが見つかりません。"));
+                if (!string.Equals(current.Target, originalTarget, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException(UiText.Get("起動対象が変更されています。もう一度操作してください。"));
                 current.Target = shortcut; current.Icon = icon; current.IsTargetMissing = false;
             }, out error))
             {
@@ -457,7 +457,7 @@ public sealed class AppService
         try
         {
             if (!NameRules.IsValid(displayName, out error)) return false;
-            if (string.IsNullOrWhiteSpace(aumid) || !aumid.Contains('!')) { error = "ストアアプリのAUMIDが不正です。"; return false; }
+            if (string.IsNullOrWhiteSpace(aumid) || !aumid.Contains('!')) { error = UiText.Get("ストアアプリのAUMIDが不正です。"); return false; }
             var initialDestination = GetManagedShortcutDestination(Data, tabId, parentId);
             var initialName = UrlRegistrationRules.UniqueName(displayName, initialDestination);
             shortcut = ManagedShortcutService.CreateStoreApp(aumid, initialName);
@@ -489,14 +489,14 @@ public sealed class AppService
     private static ObservableCollection<LauncherNode> EnsureManagedShortcutDestination(OpenGepaData data, string tabId, string? parentId, string name)
     {
         var destination = GetManagedShortcutDestination(data, tabId, parentId);
-        if (destination.Any(node => NameRules.Normalize(DataValidator.NodeLabel(node)).Equals(name, StringComparison.OrdinalIgnoreCase))) throw new InvalidDataException($"同じGroup内に「{name}」が既にあります。");
+        if (destination.Any(node => NameRules.Normalize(DataValidator.NodeLabel(node)).Equals(name, StringComparison.OrdinalIgnoreCase))) throw new InvalidDataException(UiText.Format("同じGroup内に「{0}」が既にあります。", name));
         return destination;
     }
     private static ObservableCollection<LauncherNode> GetManagedShortcutDestination(OpenGepaData data, string tabId, string? parentId)
     {
-        var tab = data.Tabs.FirstOrDefault(tab => tab.Id == tabId) ?? throw new InvalidDataException("App Launcherが見つかりません。");
-        if (tab.IsSystemTab || tab.IsWebTab) throw new InvalidDataException("このタブにはショートカットを作成できません。");
-        return parentId is null ? tab.Children : (FindNode(tab.Children, parentId) as GroupNode)?.Children ?? throw new InvalidDataException("登録先Groupが見つかりません。");
+        var tab = data.Tabs.FirstOrDefault(tab => tab.Id == tabId) ?? throw new InvalidDataException(UiText.Get("App Launcherが見つかりません。"));
+        if (tab.IsSystemTab || tab.IsWebTab) throw new InvalidDataException(UiText.Get("このタブにはショートカットを作成できません。"));
+        return parentId is null ? tab.Children : (FindNode(tab.Children, parentId) as GroupNode)?.Children ?? throw new InvalidDataException(UiText.Get("登録先Groupが見つかりません。"));
     }
     private static void NormalizeNodeOrders(ObservableCollection<LauncherNode> nodes)
     {
@@ -530,9 +530,9 @@ public sealed class TrayService : IDisposable
     {
         _app = app; _icon.Text = "OpenGepa"; RefreshIcon(); _app.DataChanged += (_, _) => RefreshIcon();
         var menu = new System.Windows.Forms.ContextMenuStrip();
-        menu.Items.Add("設定", null, (_, _) => System.Windows.Application.Current.Dispatcher.Invoke(_app.ShowSettings));
+        menu.Items.Add(UiText.Get("設定"), null, (_, _) => System.Windows.Application.Current.Dispatcher.Invoke(_app.ShowSettings));
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-        menu.Items.Add("終了", null, (_, _) => System.Windows.Application.Current.Dispatcher.Invoke(() => ((App)System.Windows.Application.Current).ExitApplication()));
+        menu.Items.Add(UiText.Get("終了"), null, (_, _) => System.Windows.Application.Current.Dispatcher.Invoke(() => ((App)System.Windows.Application.Current).ExitApplication()));
         _icon.ContextMenuStrip = menu;
         _icon.MouseClick += (_, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Left) QueueLeftClick(); };
     }
@@ -567,7 +567,7 @@ public sealed class LaunchService
         {
             if (item is UsageDisplayItem display)
             {
-                if (display.CurrentItem is null) return new(false, "現在の起動対象を利用できません。");
+                if (display.CurrentItem is null) return new(false, UiText.Get("現在の起動対象を利用できません。"));
                 item = display.CurrentItem;
             }
             if (item is StoreAppItem storeApp)
@@ -584,31 +584,31 @@ public sealed class LaunchService
             }
             if (item is WindowsMenuShortcutItem windowsMenu)
             {
-                if (!File.Exists(windowsMenu.Target)) throw new FileNotFoundException("Start Menu のショートカットが見つかりません。", windowsMenu.Target);
+                if (!File.Exists(windowsMenu.Target)) throw new FileNotFoundException(UiText.Get("Start Menu のショートカットが見つかりません。"), windowsMenu.Target);
                 await Task.Run(() => Process.Start(new ProcessStartInfo(windowsMenu.Target) { UseShellExecute = true }));
                 return new(true, string.Empty, RecordSuccessfulLaunch(item, waitForUsageSave));
             }
-            var target = item switch { NamedLauncherItem named => named.Target, DirectoryItem directory => directory.Target, _ => throw new InvalidDataException("起動できない項目です。") };
+            var target = item switch { NamedLauncherItem named => named.Target, DirectoryItem directory => directory.Target, _ => throw new InvalidDataException(UiText.Get("起動できない項目です。")) };
             var repaired = false;
             if (item is FileItem file)
             {
                 if (!File.Exists(target))
                 {
-                    if (file.IsTargetMissing || FindMovedFile(target) is not string moved) { _app.TryCommit(data => ((FileItem)FindItem(data, file.Id)!).IsTargetMissing = true, out _); throw new FileNotFoundException("登録されたファイルが見つかりません。", target); }
+                    if (file.IsTargetMissing || FindMovedFile(target) is not string moved) { _app.TryCommit(data => ((FileItem)FindItem(data, file.Id)!).IsTargetMissing = true, out _); throw new FileNotFoundException(UiText.Get("登録されたファイルが見つかりません。"), target); }
                     target = moved;
                     repaired = true;
                 }
             }
-            else if (item is DirectoryItem && !Directory.Exists(target)) throw new DirectoryNotFoundException($"ディレクトリが見つかりません: {target}");
+            else if (item is DirectoryItem && !Directory.Exists(target)) throw new DirectoryNotFoundException(UiText.Format("ディレクトリが見つかりません: {0}", target));
             else if (item is UrlItem && (!Uri.TryCreate(target, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)))
-                throw new InvalidDataException("HTTPまたはHTTPSのURLではありません。");
+                throw new InvalidDataException(UiText.Get("HTTPまたはHTTPSのURLではありません。"));
 
             await Task.Run(() => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }));
             if (repaired && item is FileItem repairedFile)
             {
                 var newTarget = target;
                 if (!_app.TryCommit(data => { var found = (FileItem)FindItem(data, repairedFile.Id)!; found.Target = newTarget; found.IsTargetMissing = false; }, out var saveError))
-                    return new(false, "起動には成功しましたが、補正したパスを保存できませんでした: " + saveError);
+                    return new(false, UiText.Get("起動には成功しましたが、補正したパスを保存できませんでした: ") + saveError);
             }
             return new(true, "", RecordSuccessfulLaunch(item, waitForUsageSave));
         }
@@ -729,7 +729,7 @@ public sealed class IconService
                     stream.Flush(true);
                 }
                 using (var verify = Image.FromFile(temporary))
-                    if (verify.RawFormat.Guid != System.Drawing.Imaging.ImageFormat.Png.Guid) throw new InvalidDataException("起動履歴用アイコンを検証できませんでした。");
+                    if (verify.RawFormat.Guid != System.Drawing.Imaging.ImageFormat.Png.Guid) throw new InvalidDataException(UiText.Get("起動履歴用アイコンを検証できませんでした。"));
                 File.Move(temporary, target, true);
                 return Path.GetRelativePath(_paths.BaseDirectory, target).Replace('\\', '/');
             }
@@ -795,7 +795,7 @@ public sealed class IconService
         try
         {
             using (stream) canvas.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
-            using var verify = Image.FromFile(path); if (verify.Width != width || verify.Height != height || verify.Width > 256 || verify.Height > 256) throw new InvalidDataException("アイコンのPNG変換を検証できませんでした。");
+            using var verify = Image.FromFile(path); if (verify.Width != width || verify.Height != height || verify.Width > 256 || verify.Height > 256) throw new InvalidDataException(UiText.Get("アイコンのPNG変換を検証できませんでした。"));
             return Path.GetRelativePath(_paths.BaseDirectory, path).Replace('\\', '/');
         }
         catch { stream.Dispose(); try { File.Delete(path); } catch { } throw; }
@@ -891,21 +891,21 @@ public sealed class SiteIconService
         => await TryFetchAsync(url, name, Client);
     private async Task<SiteIconFetchResult> TryFetchAsync(string url, string name, HttpClient client)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)) return SiteIconFetchResult.Failed("HTTPまたはHTTPSのURLではありません。");
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)) return SiteIconFetchResult.Failed(UiText.Get("HTTPまたはHTTPSのURLではありません。"));
         var diagnostics = new List<string>();
         try
         {
             var page = await FindPageIconCandidatesAsync(uri, diagnostics, client);
-            if (!page.IsSuccess) { diagnostics.Add(""); diagnostics.Add("結果: ページHTMLを取得できなかったため、アイコン候補を試行しませんでした。"); return SiteIconFetchResult.Failed(string.Join(Environment.NewLine, diagnostics)); }
+            if (!page.IsSuccess) { diagnostics.Add(""); diagnostics.Add(UiText.Get("結果: ページHTMLを取得できなかったため、アイコン候補を試行しませんでした。")); return SiteIconFetchResult.Failed(string.Join(Environment.NewLine, diagnostics)); }
             var candidates = page.Candidates.ToList();
             var fallback = new Uri(page.FinalUri!.GetLeftPart(UriPartial.Authority) + "/favicon.ico");
             if (!candidates.Contains(fallback, UriComparer.Instance)) candidates.Add(fallback);
-            diagnostics.Add($"アイコン候補数: {candidates.Count}");
+            diagnostics.Add(UiText.Format("アイコン候補数: {0}", candidates.Count));
             for (var index = 0; index < candidates.Count; index++)
             {
                 var iconUri = candidates[index];
                 diagnostics.Add("");
-                diagnostics.Add($"[アイコン候補 {index + 1}/{candidates.Count}]");
+                diagnostics.Add(UiText.Format("[アイコン候補 {0}/{1}]", index + 1, candidates.Count));
                 diagnostics.Add("Method: GET");
                 diagnostics.Add($"URL: {iconUri}");
                 diagnostics.Add($"User-Agent: {UserAgent}");
@@ -919,31 +919,31 @@ public sealed class SiteIconService
                     using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
                     var finalUri = response.RequestMessage?.RequestUri ?? iconUri;
                     diagnostics.Add($"HTTP: {(int)response.StatusCode} {response.ReasonPhrase}");
-                    diagnostics.Add($"最終URL: {finalUri}");
-                    diagnostics.Add($"Content-Type: {response.Content.Headers.ContentType?.ToString() ?? "(なし)"}");
-                    diagnostics.Add($"Content-Length: {response.Content.Headers.ContentLength?.ToString() ?? "(なし)"}");
+                    diagnostics.Add(UiText.Format("最終URL: {0}", finalUri));
+                    diagnostics.Add($"Content-Type: {response.Content.Headers.ContentType?.ToString() ?? UiText.Get("(なし)")}");
+                    diagnostics.Add($"Content-Length: {response.Content.Headers.ContentLength?.ToString() ?? UiText.Get("(なし)")}");
                     if (!response.IsSuccessStatusCode) continue;
-                    if (response.Content.Headers.ContentLength is > MaxIconBytes) { diagnostics.Add($"結果: サイズ上限 {MaxIconBytes:N0} bytes 超過"); continue; }
+                    if (response.Content.Headers.ContentLength is > MaxIconBytes) { diagnostics.Add(UiText.Format("結果: サイズ上限 {0:N0} bytes 超過", MaxIconBytes)); continue; }
                     var (content, overflow) = await ReadLimitedAsync(response.Content, MaxIconBytes);
-                    if (overflow) { diagnostics.Add($"結果: 受信中にサイズ上限 {MaxIconBytes:N0} bytes 超過"); continue; }
-                    diagnostics.Add($"受信サイズ: {content.Length:N0} bytes");
+                    if (overflow) { diagnostics.Add(UiText.Format("結果: 受信中にサイズ上限 {0:N0} bytes 超過", MaxIconBytes)); continue; }
+                    diagnostics.Add(UiText.Format("受信サイズ: {0:N0} bytes", content.Length));
                     try
                     {
                         content.Position = 0;
                         var imported = _icons.ImportImage(content, name);
                         return SiteIconFetchResult.Succeeded(imported);
                     }
-                    catch (Exception ex) { diagnostics.Add($"画像変換/保存: {DescribeException(ex)}"); }
+                    catch (Exception ex) { diagnostics.Add(UiText.Format("画像変換/保存: {0}", DescribeException(ex))); }
                 }
-                catch (Exception ex) { diagnostics.Add($"通信エラー: {DescribeException(ex)}"); }
+                catch (Exception ex) { diagnostics.Add(UiText.Format("通信エラー: {0}", DescribeException(ex))); }
             }
             diagnostics.Add("");
-            diagnostics.Add("結果: すべての候補からアイコンを取得できませんでした。");
+            diagnostics.Add(UiText.Get("結果: すべての候補からアイコンを取得できませんでした。"));
             return SiteIconFetchResult.Failed(string.Join(Environment.NewLine, diagnostics));
         }
         catch (Exception ex)
         {
-            diagnostics.Add($"処理エラー: {DescribeException(ex)}");
+            diagnostics.Add(UiText.Format("処理エラー: {0}", DescribeException(ex)));
             return SiteIconFetchResult.Failed(string.Join(Environment.NewLine, diagnostics));
         }
     }
@@ -962,13 +962,13 @@ public sealed class SiteIconService
     }
     public async Task<SiteIconFetchResult> TryFetchExplicitIconAsync(string iconUrl, string name)
     {
-        if (!Uri.TryCreate(iconUrl, UriKind.Absolute, out var icon) || (icon.Scheme != Uri.UriSchemeHttp && icon.Scheme != Uri.UriSchemeHttps)) return SiteIconFetchResult.Failed("HTTPまたはHTTPSのアイコンURLではありません。");
+        if (!Uri.TryCreate(iconUrl, UriKind.Absolute, out var icon) || (icon.Scheme != Uri.UriSchemeHttp && icon.Scheme != Uri.UriSchemeHttps)) return SiteIconFetchResult.Failed(UiText.Get("HTTPまたはHTTPSのアイコンURLではありません。"));
         try
         {
             using var response = await Client.GetAsync(icon, HttpCompletionOption.ResponseHeadersRead);
-            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength is > MaxIconBytes) return SiteIconFetchResult.Failed("指定したアイコンURLから画像を取得できませんでした。");
+            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength is > MaxIconBytes) return SiteIconFetchResult.Failed(UiText.Get("指定したアイコンURLから画像を取得できませんでした。"));
             var (content, overflow) = await ReadLimitedAsync(response.Content, MaxIconBytes);
-            if (overflow) return SiteIconFetchResult.Failed("指定したアイコン画像がサイズ上限を超えています。");
+            if (overflow) return SiteIconFetchResult.Failed(UiText.Get("指定したアイコン画像がサイズ上限を超えています。"));
             using (content) { content.Position = 0; return SiteIconFetchResult.Succeeded(_icons.ImportImage(content, name)); }
         }
         catch (Exception ex) { return SiteIconFetchResult.Failed(DescribeException(ex)); }
@@ -980,7 +980,7 @@ public sealed class SiteIconService
     }
     private static async Task<PageIconCandidates> FindPageIconCandidatesAsync(Uri page, List<string> diagnostics, HttpClient client)
     {
-        diagnostics.Add("[ページHTML]");
+        diagnostics.Add(UiText.Get("[ページHTML]"));
         diagnostics.Add("Method: GET");
         diagnostics.Add($"URL: {page}");
         diagnostics.Add($"User-Agent: {UserAgent}");
@@ -992,23 +992,23 @@ public sealed class SiteIconService
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
             var finalPage = response.RequestMessage?.RequestUri ?? page;
             diagnostics.Add($"HTTP: {(int)response.StatusCode} {response.ReasonPhrase}");
-            diagnostics.Add($"最終URL: {finalPage}");
-            diagnostics.Add($"Content-Type: {response.Content.Headers.ContentType?.ToString() ?? "(なし)"}");
-            diagnostics.Add($"Content-Length: {response.Content.Headers.ContentLength?.ToString() ?? "(なし)"}");
+            diagnostics.Add(UiText.Format("最終URL: {0}", finalPage));
+            diagnostics.Add($"Content-Type: {response.Content.Headers.ContentType?.ToString() ?? UiText.Get("(なし)")}");
+            diagnostics.Add($"Content-Length: {response.Content.Headers.ContentLength?.ToString() ?? UiText.Get("(なし)")}");
             if (!response.IsSuccessStatusCode) return PageIconCandidates.Failed;
-            if (response.Content.Headers.ContentLength is > MaxHtmlBytes) { diagnostics.Add($"HTML解析: サイズ上限 {MaxHtmlBytes:N0} bytes 超過"); return PageIconCandidates.Failed; }
+            if (response.Content.Headers.ContentLength is > MaxHtmlBytes) { diagnostics.Add(UiText.Format("HTML解析: サイズ上限 {0:N0} bytes 超過", MaxHtmlBytes)); return PageIconCandidates.Failed; }
             var (content, overflow) = await ReadLimitedAsync(response.Content, MaxHtmlBytes);
-            if (overflow) { diagnostics.Add($"HTML解析: 受信中にサイズ上限 {MaxHtmlBytes:N0} bytes 超過"); return PageIconCandidates.Failed; }
-            diagnostics.Add($"受信サイズ: {content.Length:N0} bytes");
+            if (overflow) { diagnostics.Add(UiText.Format("HTML解析: 受信中にサイズ上限 {0:N0} bytes 超過", MaxHtmlBytes)); return PageIconCandidates.Failed; }
+            diagnostics.Add(UiText.Format("受信サイズ: {0:N0} bytes", content.Length));
             content.Position = 0;
             using var reader = new StreamReader(content, detectEncodingFromByteOrderMarks: true);
             var html = await reader.ReadToEndAsync();
             var candidates = ExtractIconCandidates(html, finalPage);
-            diagnostics.Add($"HTML内のrel=icon候補: {candidates.Count}");
+            diagnostics.Add(UiText.Format("HTML内のrel=icon候補: {0}", candidates.Count));
             foreach (var candidate in candidates) diagnostics.Add($"  {candidate}");
             return new PageIconCandidates(finalPage, candidates);
         }
-        catch (Exception ex) { diagnostics.Add($"HTML取得/解析エラー: {DescribeException(ex)}"); return PageIconCandidates.Failed; }
+        catch (Exception ex) { diagnostics.Add(UiText.Format("HTML取得/解析エラー: {0}", DescribeException(ex))); return PageIconCandidates.Failed; }
     }
     public static IReadOnlyList<Uri> ExtractIconCandidates(string html, Uri page)
     {
@@ -1044,7 +1044,7 @@ public sealed class SiteIconService
         }
         destination.Position = 0; return (destination, false);
     }
-    private static string DescribeException(Exception exception) => exception.InnerException is null ? $"{exception.GetType().Name}: {exception.Message}" : $"{exception.GetType().Name}: {exception.Message}\n内部例外: {DescribeException(exception.InnerException)}";
+    private static string DescribeException(Exception exception) => exception.InnerException is null ? $"{exception.GetType().Name}: {exception.Message}" : UiText.Format("{0}: {1}\n内部例外: {2}", exception.GetType().Name, exception.Message, DescribeException(exception.InnerException));
     private sealed class UriComparer : IEqualityComparer<Uri>
     {
         public static UriComparer Instance { get; } = new();

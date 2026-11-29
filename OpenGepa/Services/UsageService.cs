@@ -110,19 +110,19 @@ public sealed class UsageStore
 
     private UsageData Deserialize(string json)
     {
-        var data = JsonSerializer.Deserialize<UsageData>(json, JsonOptions) ?? throw new InvalidDataException("起動記録データが空です。");
+        var data = JsonSerializer.Deserialize<UsageData>(json, JsonOptions) ?? throw new InvalidDataException(UiText.Get("起動記録データが空です。"));
         Validate(data); return data;
     }
 
     private static void Validate(UsageData data)
     {
-        if (data.FormatVersion != UsageData.CurrentFormatVersion) throw new InvalidDataException($"未対応の起動記録formatVersionです: {data.FormatVersion}");
+        if (data.FormatVersion != UsageData.CurrentFormatVersion) throw new InvalidDataException(UiText.Format("未対応の起動記録formatVersionです: {0}", data.FormatVersion));
         data.History ??= []; data.Frequencies ??= []; data.Excluded ??= [];
-        if (data.History.Count > 1_000) throw new InvalidDataException("起動履歴が上限を超えています。");
-        if (data.History.Any(item => !Guid.TryParse(item.EventId, out _) || !UsageIdentity.IsValid(item.Target) || string.IsNullOrWhiteSpace(item.Name))) throw new InvalidDataException("起動履歴が不正です。");
-        if (data.Frequencies.Any(item => !UsageIdentity.IsValid(item.Target) || item.TotalCount < 0 || item.DailyCounts is null || item.DailyCounts.Any(day => day.Count < 0))) throw new InvalidDataException("使用頻度が不正です。");
-        if (data.Excluded.Any(item => !UsageIdentity.IsValid(item.Target) || string.IsNullOrWhiteSpace(item.Name))) throw new InvalidDataException("起動記録の除外設定が不正です。");
-        if (data.Frequencies.Select(item => item.Target.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() != data.Frequencies.Count || data.Excluded.Select(item => item.Target.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() != data.Excluded.Count) throw new InvalidDataException("起動記録の識別子が重複しています。");
+        if (data.History.Count > 1_000) throw new InvalidDataException(UiText.Get("起動履歴が上限を超えています。"));
+        if (data.History.Any(item => !Guid.TryParse(item.EventId, out _) || !UsageIdentity.IsValid(item.Target) || string.IsNullOrWhiteSpace(item.Name))) throw new InvalidDataException(UiText.Get("起動履歴が不正です。"));
+        if (data.Frequencies.Any(item => !UsageIdentity.IsValid(item.Target) || item.TotalCount < 0 || item.DailyCounts is null || item.DailyCounts.Any(day => day.Count < 0))) throw new InvalidDataException(UiText.Get("使用頻度が不正です。"));
+        if (data.Excluded.Any(item => !UsageIdentity.IsValid(item.Target) || string.IsNullOrWhiteSpace(item.Name))) throw new InvalidDataException(UiText.Get("起動記録の除外設定が不正です。"));
+        if (data.Frequencies.Select(item => item.Target.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() != data.Frequencies.Count || data.Excluded.Select(item => item.Target.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() != data.Excluded.Count) throw new InvalidDataException(UiText.Get("起動記録の識別子が重複しています。"));
     }
 }
 
@@ -134,9 +134,9 @@ public sealed class UsageSaveQueue : IDisposable
     private bool _disposed;
     public Exception? LastError { get; private set; }
     public UsageSaveQueue(UsageStore store) { _store = store; _worker = Task.Run(WriteLoopAsync); }
-    public void RequestSave(UsageData snapshot) { ThrowIfDisposed(); if (!_requests.Writer.TryWrite(new(snapshot, null))) throw new InvalidOperationException("起動記録保存キューを追加できませんでした。"); }
-    public Task SaveNowAsync(UsageData snapshot) { ThrowIfDisposed(); var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); if (!_requests.Writer.TryWrite(new(snapshot, completion))) throw new InvalidOperationException("起動記録保存キューを追加できませんでした。"); return completion.Task; }
-    public void Flush() { ThrowIfDisposed(); var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); if (!_requests.Writer.TryWrite(new(null, completion))) throw new InvalidOperationException("起動記録保存キューを終了できませんでした。"); completion.Task.GetAwaiter().GetResult(); }
+    public void RequestSave(UsageData snapshot) { ThrowIfDisposed(); if (!_requests.Writer.TryWrite(new(snapshot, null))) throw new InvalidOperationException(UiText.Get("起動記録保存キューを追加できませんでした。")); }
+    public Task SaveNowAsync(UsageData snapshot) { ThrowIfDisposed(); var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); if (!_requests.Writer.TryWrite(new(snapshot, completion))) throw new InvalidOperationException(UiText.Get("起動記録保存キューを追加できませんでした。")); return completion.Task; }
+    public void Flush() { ThrowIfDisposed(); var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); if (!_requests.Writer.TryWrite(new(null, completion))) throw new InvalidOperationException(UiText.Get("起動記録保存キューを終了できませんでした。")); completion.Task.GetAwaiter().GetResult(); }
     private async Task WriteLoopAsync()
     {
         await foreach (var request in _requests.Reader.ReadAllAsync())
@@ -199,7 +199,7 @@ public sealed class UsageService : IDisposable
     public bool TryExclude(LauncherNode source, out string error)
     {
         var node = source is UsageDisplayItem display ? display.CurrentItem : source;
-        if (node is null || UsageIdentity.FromNode(node) is not { } identity) { error = "この項目は起動記録の対象ではありません。"; return false; }
+        if (node is null || UsageIdentity.FromNode(node) is not { } identity) { error = UiText.Get("この項目は起動記録の対象ではありません。"); return false; }
         return TryChange(candidate =>
         {
             if (candidate.Excluded.All(item => item.Target.Key != identity.Key)) candidate.Excluded.Add(new ExcludedLaunchTarget { Target = identity, Name = DataValidator.NodeLabel(node) });
@@ -211,7 +211,7 @@ public sealed class UsageService : IDisposable
     public bool TryClearHistory(out string error) => TryChange(candidate => candidate.History.Clear(), out error);
     public bool TryRemoveHistoryTarget(string usageKey, out string error)
     {
-        if (string.IsNullOrWhiteSpace(usageKey)) { error = "起動履歴の識別子が不正です。"; return false; }
+        if (string.IsNullOrWhiteSpace(usageKey)) { error = UiText.Get("起動履歴の識別子が不正です。"); return false; }
         return TryChange(candidate => candidate.History.RemoveAll(item => item.Target.Key == usageKey), out error);
     }
     public bool TryClearFrequency(out string error) => TryChange(candidate => candidate.Frequencies.Clear(), out error);
@@ -233,13 +233,13 @@ public sealed class UsageService : IDisposable
         var result = new ObservableCollection<LauncherNode>(); var today = DateOnly.FromDateTime(DateTime.Now); var groupOrder = 0;
         foreach (var dateGroup in records.GroupBy(item => DateOnly.FromDateTime(item.OccurredAtUtc.ToLocalTime().DateTime)))
         {
-            var label = dateGroup.Key == today ? "今日" : dateGroup.Key == today.AddDays(-1) ? "昨日" : dateGroup.Key.ToString("yyyy年M月d日");
+            var label = dateGroup.Key == today ? UiText.Get("今日") : dateGroup.Key == today.AddDays(-1) ? UiText.Get("昨日") : dateGroup.Key.ToString(UiText.Get("yyyy年M月d日"), System.Globalization.CultureInfo.CurrentUICulture);
             var group = new GroupNode { Id = RuntimeNodeIds.Create("history-group:" + dateGroup.Key.ToString("O")), Name = label, Order = groupOrder++ };
             foreach (var targetGroup in dateGroup.GroupBy(record => record.Target.Key).OrderByDescending(records => records.Max(record => record.OccurredAtUtc)))
             {
                 var latest = targetGroup.OrderByDescending(record => record.OccurredAtUtc).First(); var current = _resolve(latest.Target); var available = current is not null;
                 var time = latest.OccurredAtUtc.ToLocalTime().ToString("HH:mm"); var count = targetGroup.Count();
-                group.Children.Add(new UsageDisplayItem { Id = latest.EventId, TargetKind = latest.Target.Kind, TargetId = latest.Target.Id, TargetSource = latest.Target.Source, UsageKey = latest.Target.Key, Name = available ? DataValidator.NodeLabel(current!) : latest.Name, Icon = available ? current!.Icon : latest.Icon, CurrentItem = current, IsAvailable = available, Detail = $"最終 {time}  {count:N0}回", TimeDetail = $"最終 {time}", CountDetail = $"{count:N0}回", StatusDetail = available ? null : "利用不可", Order = group.Children.Count });
+                group.Children.Add(new UsageDisplayItem { Id = latest.EventId, TargetKind = latest.Target.Kind, TargetId = latest.Target.Id, TargetSource = latest.Target.Source, UsageKey = latest.Target.Key, Name = available ? DataValidator.NodeLabel(current!) : latest.Name, Icon = available ? current!.Icon : latest.Icon, CurrentItem = current, IsAvailable = available, Detail = UiText.Format("最終 {0}  {1:N0}回", time, count), TimeDetail = UiText.Format("最終 {0}", time), CountDetail = UiText.Format("{0:N0}回", count), StatusDetail = available ? null : UiText.Get("利用不可"), Order = group.Children.Count });
             }
             result.Add(group);
         }
@@ -258,7 +258,7 @@ public sealed class UsageService : IDisposable
         var rows = aggregates.Select(item => (Item: item, Current: _resolve(item.Target), Count: period == UsagePeriods.AllTime ? item.TotalCount : item.DailyCounts.Where(day => day.Date >= from && day.Date <= today).Sum(day => (long)day.Count)))
             .Where(row => row.Current is not null && row.Count > 0)
             .OrderByDescending(row => row.Count).ThenByDescending(row => row.Item.LastLaunchedAtUtc).ThenBy(row => DataValidator.NodeLabel(row.Current!), StringComparer.OrdinalIgnoreCase).ToList();
-        return new ObservableCollection<LauncherNode>(rows.Select((row, index) => new UsageDisplayItem { Id = RuntimeNodeIds.Create($"frequency:{row.Item.Target.Key}"), TargetKind = row.Item.Target.Kind, TargetId = row.Item.Target.Id, TargetSource = row.Item.Target.Source, UsageKey = row.Item.Target.Key, Name = DataValidator.NodeLabel(row.Current!), Icon = row.Current!.Icon, CurrentItem = row.Current, IsAvailable = true, Detail = $"{row.Count:N0}回", CountDetail = $"{row.Count:N0}回", Order = index }));
+        return new ObservableCollection<LauncherNode>(rows.Select((row, index) => new UsageDisplayItem { Id = RuntimeNodeIds.Create($"frequency:{row.Item.Target.Key}"), TargetKind = row.Item.Target.Kind, TargetId = row.Item.Target.Id, TargetSource = row.Item.Target.Source, UsageKey = row.Item.Target.Key, Name = DataValidator.NodeLabel(row.Current!), Icon = row.Current!.Icon, CurrentItem = row.Current, IsAvailable = true, Detail = UiText.Format("{0:N0}回", row.Count), CountDetail = UiText.Format("{0:N0}回", row.Count), Order = index }));
     }
 
     public IReadOnlyList<UsageExclusionView> GetExclusions()

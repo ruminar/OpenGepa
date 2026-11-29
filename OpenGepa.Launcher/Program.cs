@@ -25,6 +25,7 @@ internal static class Program
         }
 
         var layout = new UpdateLayout(root);
+        UiText.LoadPreference(layout.DataDirectory);
         try
         {
             layout.EnsureDirectories();
@@ -49,7 +50,7 @@ internal static class Program
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.ComponentModel.Win32Exception or JsonException)
         {
-            MessageBox.Show(ex.Message, "OpenGepaを起動できません", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(ex.Message, UiText.Get("OpenGepaを起動できません"), MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
         }
         finally
@@ -71,7 +72,7 @@ internal static class Program
             };
             info.ArgumentList.Add("--portable-tray-host");
             info.ArgumentList.Add(layout.Root);
-            using var process = Process.Start(info) ?? throw new IOException("OpenGepaを起動できません。");
+            using var process = Process.Start(info) ?? throw new IOException(UiText.Get("OpenGepaを起動できません。"));
             tray.Connect(process);
             try { process.WaitForExit(); }
             finally { tray.Connect(null); }
@@ -82,9 +83,9 @@ internal static class Program
 
     static InstallationState ApplyPending(UpdateLayout layout, InstallationState current)
     {
-        var pending = UpdateLayout.Read<PendingUpdate>(layout.PendingPath) ?? throw new IOException("更新の準備が見つかりません。");
-        var profile = UpdateProfile.Load(Assembly.GetExecutingAssembly()) ?? throw new InvalidDataException("この配布物には更新用公開鍵がありません。");
-        if (UpdatePackage.ParseVersion(pending.Version) is not { } next || next <= UpdatePackage.ParseVersion(current.Current)) throw new InvalidDataException("更新先の版が正しくありません。");
+        var pending = UpdateLayout.Read<PendingUpdate>(layout.PendingPath) ?? throw new IOException(UiText.Get("更新の準備が見つかりません。"));
+        var profile = UpdateProfile.Load(Assembly.GetExecutingAssembly()) ?? throw new InvalidDataException(UiText.Get("この配布物には更新用公開鍵がありません。"));
+        if (UpdatePackage.ParseVersion(pending.Version) is not { } next || next <= UpdatePackage.ParseVersion(current.Current)) throw new InvalidDataException(UiText.Get("更新先の版が正しくありません。"));
         var work = layout.WorkDirectory(pending.WorkDirectory);
         var manifest = File.ReadAllBytes(Path.Combine(work, UpdatePackage.ManifestName));
         var signatures = File.ReadAllBytes(Path.Combine(work, UpdatePackage.SignatureName));
@@ -136,9 +137,9 @@ internal sealed class TrayHost : IDisposable
     public TrayHost(string dataDirectory)
     {
         _dataDirectory = dataDirectory;
-        _menu.Items.Add("設定", null, async (_, _) => await SendCommandAsync("settings"));
+        _menu.Items.Add(UiText.Get("設定"), null, async (_, _) => await SendCommandAsync("settings"));
         _menu.Items.Add(new ToolStripSeparator());
-        _menu.Items.Add("終了", null, async (_, _) => await SendCommandAsync("exit"));
+        _menu.Items.Add(UiText.Get("終了"), null, async (_, _) => await SendCommandAsync("exit"));
         _icon.Text = "OpenGepa";
         _icon.ContextMenuStrip = _menu;
         _icon.MouseClick += async (_, e) => { if (e.Button == MouseButtons.Left) await SendCommandAsync("toggle"); };

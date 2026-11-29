@@ -39,11 +39,11 @@ public sealed class WindowsMenuService
 
     public string CreateShortcut(WindowsMenuSource source, WindowsMenuSettings settings, string target, string displayName, WindowsMenuGroupNode? parent = null)
     {
-        if (!CanEdit(source, settings)) throw new InvalidOperationException("この Start Menu の編集は設定画面で許可されていません。");
-        if (!Path.IsPathFullyQualified(target) || !File.Exists(target)) throw new FileNotFoundException("ショートカットの起動対象が見つかりません。", target);
+        if (!CanEdit(source, settings)) throw new InvalidOperationException(UiText.Get("この Start Menu の編集は設定画面で許可されていません。"));
+        if (!Path.IsPathFullyQualified(target) || !File.Exists(target)) throw new FileNotFoundException(UiText.Get("ショートカットの起動対象が見つかりません。"), target);
         var root = GetRoot(source); Directory.CreateDirectory(root);
         var directory = parent is null ? root : source == WindowsMenuSource.CurrentUser ? parent.CurrentUserPath : parent.AllUsersPath;
-        if (string.IsNullOrWhiteSpace(directory)) throw new InvalidOperationException("選択したGroupはこの Start Menu に存在しません。");
+        if (string.IsNullOrWhiteSpace(directory)) throw new InvalidOperationException(UiText.Get("選択したGroupはこの Start Menu に存在しません。"));
         Directory.CreateDirectory(directory);
         var name = SafeLinkName(displayName);
         var path = UniqueLinkPath(directory, name);
@@ -56,7 +56,7 @@ public sealed class WindowsMenuService
 
     public void DeleteShortcut(WindowsMenuShortcutItem item, WindowsMenuSettings settings)
     {
-        if (!CanEdit(item.Source, settings)) throw new InvalidOperationException("この Start Menu の編集は設定画面で許可されていません。");
+        if (!CanEdit(item.Source, settings)) throw new InvalidOperationException(UiText.Get("この Start Menu の編集は設定画面で許可されていません。"));
         if (item.Source == WindowsMenuSource.AllUsers)
             ElevatedWindowsMenuHelper.Execute("delete", item.RelativePath, null, null);
         else if (File.Exists(item.Target)) File.Delete(item.Target);
@@ -64,9 +64,9 @@ public sealed class WindowsMenuService
 
     public void RenameShortcut(WindowsMenuShortcutItem item, WindowsMenuSettings settings, string name)
     {
-        if (!CanEdit(item.Source, settings)) throw new InvalidOperationException("この Start Menu の編集は設定画面で許可されていません。");
+        if (!CanEdit(item.Source, settings)) throw new InvalidOperationException(UiText.Get("この Start Menu の編集は設定画面で許可されていません。"));
         var root = GetRoot(item.Source); var newLeaf = SafeLinkName(name); var newPath = Path.Combine(Path.GetDirectoryName(item.Target)!, newLeaf + ".lnk");
-        if (File.Exists(newPath)) throw new IOException("同名のショートカットが既にあります。");
+        if (File.Exists(newPath)) throw new IOException(UiText.Get("同名のショートカットが既にあります。"));
         var relative = Path.GetRelativePath(root, newPath);
         if (item.Source == WindowsMenuSource.AllUsers)
             ElevatedWindowsMenuHelper.Execute("rename", item.RelativePath, null, relative);
@@ -152,7 +152,7 @@ public sealed class WindowsMenuService
     {
         var invalid = Path.GetInvalidFileNameChars();
         var result = new string(NameRules.Normalize(value).Select(ch => invalid.Contains(ch) ? '_' : ch).ToArray()).TrimEnd(' ', '.');
-        if (string.IsNullOrWhiteSpace(result)) throw new InvalidDataException("ショートカット名を入力してください。");
+        if (string.IsNullOrWhiteSpace(result)) throw new InvalidDataException(UiText.Get("ショートカット名を入力してください。"));
         return result.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? result[..^4] : result;
     }
     private static string UniqueLinkPath(string directory, string name)
@@ -183,7 +183,7 @@ public sealed class ManagedShortcutService
 
     public string Create(string target, string displayName)
     {
-        if (!Path.IsPathFullyQualified(target) || !File.Exists(target)) throw new FileNotFoundException("ショートカットの起動対象が見つかりません。", target);
+        if (!Path.IsPathFullyQualified(target) || !File.Exists(target)) throw new FileNotFoundException(UiText.Get("ショートカットの起動対象が見つかりません。"), target);
         Directory.CreateDirectory(_paths.ShortcutDirectory);
         var invalid = Path.GetInvalidFileNameChars();
         var stem = new string(NameRules.Normalize(displayName).Select(ch => invalid.Contains(ch) ? '_' : ch).ToArray()).TrimEnd(' ', '.');
@@ -200,7 +200,7 @@ public sealed class ManagedShortcutService
     }
     public string CreateStoreApp(string aumid, string displayName)
     {
-        if (string.IsNullOrWhiteSpace(aumid) || !aumid.Contains('!')) throw new InvalidDataException("ストアアプリのAUMIDが不正です。");
+        if (string.IsNullOrWhiteSpace(aumid) || !aumid.Contains('!')) throw new InvalidDataException(UiText.Get("ストアアプリのAUMIDが不正です。"));
         Directory.CreateDirectory(_paths.ShortcutDirectory);
         var invalid = Path.GetInvalidFileNameChars();
         var stem = new string(NameRules.Normalize(displayName).Select(ch => invalid.Contains(ch) ? '_' : ch).ToArray()).TrimEnd(' ', '.');
@@ -224,11 +224,11 @@ public sealed class ManagedShortcutService
         details = null;
         try
         {
-            if (!Path.IsPathFullyQualified(shortcutPath) || !shortcutPath.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || !File.Exists(shortcutPath)) { error = "ショートカットファイルが見つかりません。"; return false; }
+            if (!Path.IsPathFullyQualified(shortcutPath) || !shortcutPath.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || !File.Exists(shortcutPath)) { error = UiText.Get("ショートカットファイルが見つかりません。"); return false; }
             dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
             dynamic link = shell.CreateShortcut(shortcutPath);
             var target = (string?)link.TargetPath;
-            if (string.IsNullOrWhiteSpace(target) || !Path.IsPathFullyQualified(target) || !File.Exists(target)) { error = "ショートカットの実体ファイルが見つかりません。"; return false; }
+            if (string.IsNullOrWhiteSpace(target) || !Path.IsPathFullyQualified(target) || !File.Exists(target)) { error = UiText.Get("ショートカットの実体ファイルが見つかりません。"); return false; }
             details = new ShortcutTargetDetails(Path.GetFullPath(target), (string?)link.Arguments ?? string.Empty, (string?)link.WorkingDirectory ?? string.Empty);
             error = string.Empty;
             return true;
@@ -433,13 +433,13 @@ public sealed class PresetService
     public async Task<(bool Success, string Error)> LaunchAsync(PresetItem item)
     {
         var definition = Catalog.FirstOrDefault(value => value.Id == item.PresetId);
-        if (definition is null) return (false, "主要操作プリセットが見つかりません。");
+        if (definition is null) return (false, UiText.Get("主要操作プリセットが見つかりません。"));
         try
         {
             if (MediaKeyService.TrySend(definition.Id)) return (true, string.Empty);
             if (definition.Id == "show-desktop")
             {
-                dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application") ?? throw new InvalidOperationException("Windows Shell が利用できません。"))!;
+                dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application") ?? throw new InvalidOperationException(UiText.Get("Windows Shell が利用できません。")))!;
                 shell.ToggleDesktop();
                 return (true, string.Empty);
             }
@@ -451,7 +451,7 @@ public sealed class PresetService
             if (definition.Id == "amd-software")
             {
                 var path = FindAmdSoftwarePath();
-                if (path is null) return (false, "AMD Software が見つかりません。");
+                if (path is null) return (false, UiText.Get("AMD Software が見つかりません。"));
                 await Task.Run(() => Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }));
                 return (true, string.Empty);
             }
@@ -519,7 +519,7 @@ public sealed class PresetService
         {
             key = key.Length == 0 ? name : key + "/" + name;
             var group = current.OfType<GroupNode>().FirstOrDefault(node => node.Name.Equals(name, StringComparison.Ordinal));
-            if (group is null) { group = new GroupNode { Id = RuntimeNodeIds.Create("preset-group:" + key), Name = name, Order = current.Count }; current.Add(group); }
+            if (group is null) { group = new GroupNode { Id = RuntimeNodeIds.Create("preset-group:" + key), Name = name, IsPresetGroup = true, Order = current.Count }; current.Add(group); }
             current = group.Children;
         }
         return current;
@@ -565,22 +565,22 @@ public static class ElevatedWindowsMenuHelper
         try
         {
             var operation = args[1];
-            var payload = JsonSerializer.Deserialize<MenuHelperPayload>(Encoding.UTF8.GetString(Convert.FromBase64String(args[2]))) ?? throw new InvalidDataException("昇格ヘルパーの要求が不正です。");
+            var payload = JsonSerializer.Deserialize<MenuHelperPayload>(Encoding.UTF8.GetString(Convert.FromBase64String(args[2]))) ?? throw new InvalidDataException(UiText.Get("昇格ヘルパーの要求が不正です。"));
             var root = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms);
             var path = Resolve(root, payload.RelativePath);
             switch (operation)
             {
                 case "create":
-                    if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(payload.Target) || !Path.IsPathFullyQualified(payload.Target) || !File.Exists(payload.Target) || File.Exists(path)) throw new InvalidDataException("ショートカット作成要求が不正です。");
+                    if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(payload.Target) || !Path.IsPathFullyQualified(payload.Target) || !File.Exists(payload.Target) || File.Exists(path)) throw new InvalidDataException(UiText.Get("ショートカット作成要求が不正です。"));
                     Directory.CreateDirectory(Path.GetDirectoryName(path)!); WindowsMenuService.CreateLink(path, payload.Target); break;
                 case "delete":
-                    if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) throw new InvalidDataException("ショートカット削除要求が不正です。");
+                    if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) throw new InvalidDataException(UiText.Get("ショートカット削除要求が不正です。"));
                     File.Delete(path); break;
                 case "rename":
                     var renamed = Resolve(root, payload.NewRelativePath ?? string.Empty);
-                    if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || !renamed.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || !File.Exists(path) || File.Exists(renamed)) throw new InvalidDataException("ショートカット名前変更要求が不正です。");
+                    if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || !renamed.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || !File.Exists(path) || File.Exists(renamed)) throw new InvalidDataException(UiText.Get("ショートカット名前変更要求が不正です。"));
                     File.Move(path, renamed); break;
-                default: throw new InvalidDataException("未対応の昇格ヘルパー操作です。");
+                default: throw new InvalidDataException(UiText.Get("未対応の昇格ヘルパー操作です。"));
             }
             exitCode = 0;
         }
@@ -590,19 +590,19 @@ public static class ElevatedWindowsMenuHelper
 
     public static void Execute(string operation, string relativePath, string? target, string? newRelativePath)
     {
-        var executable = Environment.ProcessPath ?? throw new InvalidOperationException("OpenGepaの実行ファイルを取得できません。");
+        var executable = Environment.ProcessPath ?? throw new InvalidOperationException(UiText.Get("OpenGepaの実行ファイルを取得できません。"));
         var payload = Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new MenuHelperPayload(relativePath, target, newRelativePath))));
         using var process = Process.Start(new ProcessStartInfo(executable, $"{Switch} {operation} {payload}") { UseShellExecute = true, Verb = "runas" });
-        if (process is null) throw new InvalidOperationException("昇格ヘルパーを開始できませんでした。");
+        if (process is null) throw new InvalidOperationException(UiText.Get("昇格ヘルパーを開始できませんでした。"));
         process.WaitForExit();
-        if (process.ExitCode != 0) throw new InvalidOperationException("全ユーザー Start Menu の操作が取り消されたか、失敗しました。");
+        if (process.ExitCode != 0) throw new InvalidOperationException(UiText.Get("全ユーザー Start Menu の操作が取り消されたか、失敗しました。"));
     }
 
     private static string Resolve(string root, string relative)
     {
-        if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative)) throw new InvalidDataException("相対パスが不正です。");
+        if (string.IsNullOrWhiteSpace(relative) || Path.IsPathRooted(relative)) throw new InvalidDataException(UiText.Get("相対パスが不正です。"));
         var full = Path.GetFullPath(Path.Combine(root, relative)); var prefix = Path.GetFullPath(root) + Path.DirectorySeparatorChar;
-        if (!full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(part => part is "" or "." or "..")) throw new InvalidDataException("相対パスが不正です。");
+        if (!full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(part => part is "" or "." or "..")) throw new InvalidDataException(UiText.Get("相対パスが不正です。"));
         return full;
     }
 

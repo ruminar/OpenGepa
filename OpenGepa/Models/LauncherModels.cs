@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
+using OpenGepa.Services;
 
 namespace OpenGepa.Models;
 
@@ -14,9 +15,10 @@ public abstract class ObservableModel : INotifyPropertyChanged
     {
         if (EqualityComparer<T>.Default.Equals(field, value)) return false;
         field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        NotifyPropertyChanged(name);
         return true;
     }
+    protected void NotifyPropertyChanged(string? name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
 public sealed class OpenGepaData : ObservableModel
@@ -183,8 +185,9 @@ public sealed class LauncherTab : ObservableModel
 {
     private string _name = "Launcher"; private string _kind = LauncherTabKinds.Launcher; private bool _isVisible = true; private int _order; private string? _icon; private string? _description;
     public string Id { get; set; } = Guid.NewGuid().ToString("D");
-    public string Name { get => _name; set => SetField(ref _name, value); }
-    public string Kind { get => _kind; set => SetField(ref _kind, value); }
+    public string Name { get => _name; set { if (SetField(ref _name, value)) NotifyPropertyChanged(nameof(DisplayName)); } }
+    public string Kind { get => _kind; set { if (SetField(ref _kind, value)) NotifyPropertyChanged(nameof(DisplayName)); } }
+    [JsonIgnore] public string DisplayName => IsSystemTab ? UiText.Get(Name) : Name;
     public bool IsVisible { get => _isVisible; set => SetField(ref _isVisible, value); }
     public int Order { get => _order; set => SetField(ref _order, value); }
     public string? Icon { get => _icon; set => SetField(ref _icon, value); }
@@ -224,7 +227,9 @@ public abstract class LauncherNode : ObservableModel
 public class GroupNode : LauncherNode
 {
     private string _name = string.Empty;
-    public string Name { get => _name; set => SetField(ref _name, value); }
+    public string Name { get => _name; set { if (SetField(ref _name, value)) NotifyPropertyChanged(nameof(DisplayName)); } }
+    [JsonIgnore] internal bool IsPresetGroup { get; init; }
+    [JsonIgnore] public string DisplayName => IsPresetGroup ? UiText.Get(Name) : Name;
     public ObservableCollection<LauncherNode> Children { get; set; } = [];
     public override string DisplayGlyph => "▸";
 }
@@ -287,6 +292,7 @@ public sealed class PresetItem : LauncherNode
     private string _name = string.Empty;
     public string PresetId { get => _presetId; set => SetField(ref _presetId, value); }
     public string Name { get => _name; set => SetField(ref _name, value); }
+    [JsonIgnore] public string DisplayName => UiText.Get(Name);
     [JsonIgnore] public string? IconSource { get; set; }
     [JsonIgnore] public bool RequiresConfirmation { get; set; }
     [JsonIgnore] public bool RecordLaunch { get; set; }
@@ -308,6 +314,8 @@ public sealed class PresetItem : LauncherNode
 public sealed class UsageDisplayItem : LauncherNode
 {
     public string Name { get; set; } = string.Empty;
+    [JsonIgnore] public string DisplayName => CurrentItem is PresetItem preset ? preset.DisplayName
+        : TargetKind == UsageIdentity.Preset ? UiText.Get(Name) : Name;
     public string Detail { get; set; } = string.Empty;
     public string? TimeDetail { get; set; }
     public string? CountDetail { get; set; }
@@ -343,7 +351,7 @@ public static class LauncherTabCopy
             DirectoryItem => new DirectoryItem(),
             UrlItem => new UrlItem(),
             SeparatorItem => new SeparatorItem(),
-            _ => throw new InvalidDataException("未対応のランチャー項目です。")
+            _ => throw new InvalidDataException(UiText.Get("未対応のランチャー項目です。"))
         };
         if (copy is GroupNode copyGroup && source is GroupNode sourceGroup) copyGroup.Name = sourceGroup.Name;
         if (copy is NamedLauncherItem copyItem && source is NamedLauncherItem sourceItem) copyItem.Name = sourceItem.Name;

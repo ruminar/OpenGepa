@@ -20,6 +20,12 @@ OpenGepaは、Windowsのタスクトレイに常駐する個人向けランチ�
 3. トレイアイコンを左クリックするとランチャーを表示／非表示できます。
 4. トレイアイコンを右クリックして［設定］を開きます。設定は［一般］［外観とアイコン］［ランチャータブ設定］［Windows機能］［MCP］［データ］の各タブへ分かれています。
 
+［設定］→［一般］→［表示言語］で、日本語・英語・中国語（簡体字）を選べます。初期設定はWindowsの表示言語に従い、変更はOpenGepaを再起動すると反映されます。0.5.2から自動更新した場合、トレイメニューにも適用したい方は、OpenGepaを終了して0.5.3の本体ZIPを既存フォルダーに上書き展開してください。
+
+**English:** To change the display language, go to Settings → General → Display language, then restart OpenGepa. If you upgraded automatically from 0.5.2 and want the tray menu translated too, exit OpenGepa and extract the 0.5.3 application ZIP over your existing folder. Your data and icons are kept.
+
+**简体中文：** 打开“设置”→“常规”→“显示语言”，选择语言后重启 OpenGepa。如果从 0.5.2 自动更新后也想切换托盘菜单的语言，请退出 OpenGepa，将 0.5.3 应用 ZIP 解压并覆盖原安装文件夹。数据和图标会保留。
+
 起動後にGitHub Releasesの更新をバックグラウンドで確認し、更新がある場合だけ確認画面を表示します。［一般］の［アプリの更新を確認］から任意に再確認することもできます。更新を選ぶと、配布ZIPの署名・SHA-256・内容を検証してから次回起動時に適用します。0.5.2はトレイアイコンのWindows設定を今後の更新でも保つための基盤更新です。0.5.1以前を利用中の場合だけ、0.5.2の配布ZIPを一度手動で展開してください。以後は通常の自動更新を利用できます。
 
 ランチャーの右側にある縦タブを右クリックすると、アプリランチャー／Webランチャーの編集、複製、名前変更、アイコン変更、表示／非表示、削除を行えます。Windows Menu、ストアアプリ、Windows主要操作、起動履歴、使用頻度はシステムタブであり、タブ自体の編集・複製・名前変更・削除はできません。設定画面では、すべてのタブの表示／非表示と表示順を変更でき、アプリランチャー／Webランチャーを削除できます。

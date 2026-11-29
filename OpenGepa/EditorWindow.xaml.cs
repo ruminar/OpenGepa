@@ -46,7 +46,7 @@ public partial class EditorWindow : Window
     public void RefreshData()
     {
         Icon = WindowIconService.Load(_app); CaptureExpansionState();
-        _currentTabId = _app.Data.Tabs.Any(t => t.Id == _tabId) ? _tabId : null; TabNameText.Text = Tab?.Name ?? "削除されたApp Launcher"; SetTreeItems(); RestoreTreeState();
+        _currentTabId = _app.Data.Tabs.Any(t => t.Id == _tabId) ? _tabId : null; TabNameText.Text = Tab?.Name ?? UiText.Get("削除されたApp Launcher"); SetTreeItems(); RestoreTreeState();
     }
     private LauncherTab? Tab => _app.Data.Tabs.FirstOrDefault(t => t.Id == _tabId);
     private bool IsWebTab => Tab?.IsWebTab == true;
@@ -54,19 +54,19 @@ public partial class EditorWindow : Window
     private void SetTreeItems() { _editorRoot = Tab is null ? null : new EditorRootNode(Tab.Children); EditorTree.ItemsSource = _editorRoot is null ? Array.Empty<EditorRootNode>() : new[] { _editorRoot }; }
     private void RenameTab_Click(object sender, RoutedEventArgs e)
     {
-        if (Tab is null) return; var id = Tab.Id; var d = new TextPromptDialog("名前変更", "名前", Tab.Name) { Owner = this }; if (d.ShowDialog() == true) Commit(data => data.Tabs.First(t => t.Id == id).Name = d.Value, id);
+        if (Tab is null) return; var id = Tab.Id; var d = new TextPromptDialog(UiText.Get("名前変更"), UiText.Get("名前"), Tab.Name) { Owner = this }; if (d.ShowDialog() == true) Commit(data => data.Tabs.First(t => t.Id == id).Name = d.Value, id);
     }
     private void AddGroup_Click(object sender, RoutedEventArgs e) => AddNode(new GroupNode(), false, true);
     private void AddFile_Click(object sender, RoutedEventArgs e)
     {
         if (IsWebTab) return;
-        var open = new OpenFileDialog { Title = "登録するファイル", CheckFileExists = true, Filter = DirectoryCandidateRules.FileItemDialogFilter, FilterIndex = 1 }; if (open.ShowDialog(this) != true) return;
+        var open = new OpenFileDialog { Title = UiText.Get("登録するファイル"), CheckFileExists = true, Filter = DirectoryCandidateRules.FileItemDialogFilter, FilterIndex = 1 }; if (open.ShowDialog(this) != true) return;
         AddNode(new FileItem { Name = DirectoryCandidateRules.DefaultDisplayName(open.FileName), Target = open.FileName }, true, true);
     }
     private void AddDirectory_Click(object sender, RoutedEventArgs e)
     {
         if (IsWebTab) return;
-        using var folder = new System.Windows.Forms.FolderBrowserDialog { Description = "登録するディレクトリ" }; if (folder.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+        using var folder = new System.Windows.Forms.FolderBrowserDialog { Description = UiText.Get("登録するディレクトリ") }; if (folder.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
         AddNode(new DirectoryItem { Target = folder.SelectedPath }, true, true);
     }
     private void AddUrl_Click(object sender, RoutedEventArgs e) => AddNode(new UrlItem(), true, true);
@@ -83,7 +83,7 @@ public partial class EditorWindow : Window
             return;
         }
         var directory = node is DirectoryItem;
-        var d = new ItemDialog("項目を追加", DataValidator.NodeLabel(node), node switch { NamedLauncherItem i => i.Target, DirectoryItem i => i.Target, _ => "" }, target, chooseDestination ? DestinationOptions.Build(Tab) : null, currentDestinationId, !directory) { Owner = this }; if (d.ShowDialog() != true) return;
+        var d = new ItemDialog(UiText.Get("項目を追加"), DataValidator.NodeLabel(node), node switch { NamedLauncherItem i => i.Target, DirectoryItem i => i.Target, _ => "" }, target, chooseDestination ? DestinationOptions.Build(Tab) : null, currentDestinationId, !directory) { Owner = this }; if (d.ShowDialog() != true) return;
         if (node is GroupNode group) group.Name = d.ItemName; else if (node is NamedLauncherItem item) { item.Name = d.ItemName; item.Target = d.Target; } else if (node is DirectoryItem directoryItem) directoryItem.Target = d.Target;
         var tabId = Tab.Id; var parentId = chooseDestination ? d.DestinationId : currentDestinationId;
         Commit(data => { var tab = data.Tabs.First(t => t.Id == tabId); var collection = parentId is null ? tab.Children : FindGroup(tab.Children, parentId)!.Children; node.Order = collection.Count; collection.Add(node); }, tabId);
@@ -98,14 +98,14 @@ public partial class EditorWindow : Window
     private async Task TryAddUrlIcon(string id, string target, string name, string tabId)
     {
         var result = await _app.SiteIconService.TryFetchAsync(target, name);
-        if (!result.IsSuccess) { new DiagnosticDialog("OpenGepa - URLアイコン診断", $"サイトのアイコンを取得できませんでした。\n対象: {target}", result.Error ?? "詳細はありません。") { Owner = this }.ShowDialog(); return; }
+        if (!result.IsSuccess) { new DiagnosticDialog(UiText.Get("OpenGepa - URLアイコン診断"), UiText.Format("サイトのアイコンを取得できませんでした。\n対象: {0}", target), result.Error ?? UiText.Get("詳細はありません。")) { Owner = this }.ShowDialog(); return; }
         Commit(data => { var tab = data.Tabs.FirstOrDefault(t => t.Id == tabId); var found = tab is null ? null : FindNode(tab.Children, id); if (found is not null) found.Icon = result.IconPath; }, tabId);
     }
     private async void FetchPageTitle()
     {
         if (Tab is null || GetSingleSelectedNode() is not UrlItem url) return;
         var result = await _app.SiteIconService.TryFetchPageTitleAsync(url.Target);
-        if (!result.IsSuccess) { MessageBox.Show("ページタイトルを取得できませんでした。", "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (!result.IsSuccess) { MessageBox.Show(UiText.Get("ページタイトルを取得できませんでした。"), "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var tabId = Tab.Id; Commit(data => { var tab = data.Tabs.First(t => t.Id == tabId); var found = FindNode(tab.Children, url.Id) as UrlItem; if (found is not null) found.Name = UrlRegistrationRules.UniqueName(result.Value!, FindContainingCollection(tab.Children, found.Id)!, found.Id); }, tabId);
     }
     private void RenameSelectedNode()
@@ -117,9 +117,9 @@ public partial class EditorWindow : Window
     private void ChangeSelectedTarget()
     {
         if (Tab is null || GetSingleSelectedNode() is not LauncherNode selected || selected is GroupNode) return;
-        var title = selected switch { FileItem => "起動対象を変更", DirectoryItem => "開く場所を変更", UrlItem => "URLを変更", _ => "対象を変更" };
+        var title = selected switch { FileItem => UiText.Get("起動対象を変更"), DirectoryItem => UiText.Get("開く場所を変更"), UrlItem => UiText.Get("URLを変更"), _ => UiText.Get("対象を変更") };
         var target = selected switch { NamedLauncherItem item => item.Target, DirectoryItem item => item.Target, _ => "" };
-        var d = new TextPromptDialog(title, "対象", target) { Owner = this }; if (d.ShowDialog() != true) return;
+        var d = new TextPromptDialog(title, UiText.Get("対象"), target) { Owner = this }; if (d.ShowDialog() != true) return;
         var tabId = Tab.Id; Commit(data => { var found = FindNode(data.Tabs.First(t => t.Id == tabId).Children, selected.Id); if (found is NamedLauncherItem item) item.Target = d.Value; if (found is FileItem file) file.IsTargetMissing = false; else if (found is DirectoryItem directory) directory.Target = d.Value; }, tabId);
     }
     private void EditDescription(LauncherNode? node)
@@ -132,13 +132,13 @@ public partial class EditorWindow : Window
         {
             var tab = data.Tabs.First(t => t.Id == tabId);
             if (nodeId is null) tab.Description = dialog.Value;
-            else (FindNode(tab.Children, nodeId) ?? throw new InvalidDataException("項目が見つかりません。")).Description = dialog.Value;
+            else (FindNode(tab.Children, nodeId) ?? throw new InvalidDataException(UiText.Get("項目が見つかりません。"))).Description = dialog.Value;
         }, tabId);
     }
     private void ChangeIcon_Click(object sender, RoutedEventArgs e)
     {
         if (Tab is null || GetSingleSelectedNode() is not LauncherNode node) return;
-        var dialog = new OpenFileDialog { Title = "アイコンに使う画像", Filter = "画像|*.png;*.jpg;*.jpeg;*.bmp;*.ico" };
+        var dialog = new OpenFileDialog { Title = UiText.Get("アイコンに使う画像"), Filter = UiText.Get("画像|*.png;*.jpg;*.jpeg;*.bmp;*.ico") };
         if (dialog.ShowDialog(this) != true) return;
         try
         {
@@ -151,7 +151,7 @@ public partial class EditorWindow : Window
     {
         if (Tab is null || GetSingleSelectedNode() is not FileItem file) return;
         var icon = _app.IconService.TryExtract(file.Target, file.Name);
-        if (icon is null) { MessageBox.Show("対象ファイルからアイコンを取得できませんでした。", "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        if (icon is null) { MessageBox.Show(UiText.Get("対象ファイルからアイコンを取得できませんでした。"), "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
         var tabId = Tab.Id; Commit(data => FindNode(data.Tabs.First(t => t.Id == tabId).Children, file.Id)!.Icon = icon, tabId);
     }
     private void ResetIcon_Click(object sender, RoutedEventArgs e)
@@ -201,30 +201,30 @@ public partial class EditorWindow : Window
         var selectedSet = nodes.Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var roots = nodes.Where(node => !HasSelectedAncestor(Tab.Children, node.Id, selectedSet)).ToList();
         var descendants = roots.OfType<GroupNode>().Sum(group => Walk(group.Children).Count());
-        var detail = nodes.Count == 1 ? $"「{DataValidator.NodeLabel(nodes[0])}」" : $"選択した{nodes.Count}件";
-        if (descendants > 0) detail += $"と、その中にある{descendants}件の項目";
-        if (MessageBox.Show($"{detail}を削除しますか？\nこの操作は元に戻せません。", "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        var detail = nodes.Count == 1 ? $"「{DataValidator.NodeLabel(nodes[0])}」" : UiText.Format("選択した{0}件", nodes.Count);
+        if (descendants > 0) detail += UiText.Format("と、その中にある{0}件の項目", descendants);
+        if (MessageBox.Show(UiText.Format("{0}を削除しますか？\nこの操作は元に戻せません。", detail), "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
         var tabId = Tab.Id; SelectedIds.Clear(); _selectionAnchorId = null; _primarySelectedId = null;
         Commit(data => { var children = data.Tabs.First(t => t.Id == tabId).Children; foreach (var root in roots) RemoveNode(children, root.Id); NormalizeOrders(children); }, tabId);
     }
     private async void Scan_Click(object sender, RoutedEventArgs e)
     {
-        if (Tab is null) return; using var folder = new System.Windows.Forms.FolderBrowserDialog { Description = "走査するディレクトリ" }; if (folder.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
-        var root = folder.SelectedPath; if (IsDangerousRoot(root) && MessageBox.Show("非常に多くのファイルが含まれる可能性があり、走査に時間がかかることがあります。\n\n走査を続行しますか？", "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-        IsEnabled = false; var scanProgress = new OperationProgressDialog("ディレクトリ走査中", "候補を走査しています…", true) { Owner = this }; scanProgress.Show();
+        if (Tab is null) return; using var folder = new System.Windows.Forms.FolderBrowserDialog { Description = UiText.Get("走査するディレクトリ") }; if (folder.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+        var root = folder.SelectedPath; if (IsDangerousRoot(root) && MessageBox.Show(UiText.Get("非常に多くのファイルが含まれる可能性があり、走査に時間がかかることがあります。\n\n走査を続行しますか？"), "OpenGepa", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        IsEnabled = false; var scanProgress = new OperationProgressDialog(UiText.Get("ディレクトリ走査中"), UiText.Get("候補を走査しています…"), true) { Owner = this }; scanProgress.Show();
         try
         {
             var result = await Task.Run(() => Scan(root, scanProgress.Token)); scanProgress.Complete(); var tabId = Tab.Id; var parentId = DefaultDestinationId();
             var preview = new ScanPreviewDialog(root, result.Files, result.Skipped, selection => ValidateScanned(tabId, parentId, root, selection)) { Owner = this }; if (preview.ShowDialog() != true) return;
             var selected = preview.Selected;
-            var registrationProgress = new OperationProgressDialog("ディレクトリ登録中", "登録準備中…", false) { Owner = this }; registrationProgress.Show();
+            var registrationProgress = new OperationProgressDialog(UiText.Get("ディレクトリ登録中"), UiText.Get("登録準備中…"), false) { Owner = this }; registrationProgress.Show();
             try
             {
                 var iconFailures = await Task.Run(() => CacheCandidateIcons(selected, registrationProgress));
-                registrationProgress.Token.ThrowIfCancellationRequested(); registrationProgress.Report("設定を検証し、JSONへ保存しています…", selected.Count, selected.Count + 1); await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Render);
+                registrationProgress.Token.ThrowIfCancellationRequested(); registrationProgress.Report(UiText.Get("設定を検証し、JSONへ保存しています…"), selected.Count, selected.Count + 1); await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Render);
                 if (!Commit(data => { var target = parentId is null ? data.Tabs.First(t => t.Id == tabId).Children : FindGroup(data.Tabs.First(t => t.Id == tabId).Children, parentId)!.Children; AddScanned(target, root, selected); }, tabId)) return;
-                registrationProgress.Report("登録が完了しました。", selected.Count + 1, selected.Count + 1);
-                if (iconFailures > 0) MessageBox.Show($"{iconFailures}件のアイコンを取得できなかったため、標準アイコンを使用します。", "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Information);
+                registrationProgress.Report(UiText.Get("登録が完了しました。"), selected.Count + 1, selected.Count + 1);
+                if (iconFailures > 0) MessageBox.Show(UiText.Format("{0}件のアイコンを取得できなかったため、標準アイコンを使用します。", iconFailures), "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             finally { registrationProgress.Complete(); }
         }
@@ -265,29 +265,29 @@ public partial class EditorWindow : Window
         if (!SelectedIds.Contains(node.Id)) SelectOnly(node.Id, container); else { _primarySelectedId = node.Id; ApplySelectionVisuals(); container.Focus(); }
         var single = GetSelectedNodes().Count == 1;
         var menu = new ContextMenu();
-        menu.Items.Add(ContextMenuItem("すべて折りたたむ", CollapseAll, true)); menu.Items.Add(new Separator());
+        menu.Items.Add(ContextMenuItem(UiText.Get("すべて折りたたむ"), CollapseAll, true)); menu.Items.Add(new Separator());
         if (node is GroupNode) { AddCreationItems(menu); menu.Items.Add(new Separator()); }
-        if (node is not DirectoryItem and not SeparatorItem) menu.Items.Add(ContextMenuItem("名前を変更", RenameSelectedNode, single));
-        if (node is FileItem) menu.Items.Add(ContextMenuItem("起動対象を変更", ChangeSelectedTarget, single));
-        else if (node is DirectoryItem) menu.Items.Add(ContextMenuItem("開く場所を変更", ChangeSelectedTarget, single));
-        else if (node is UrlItem) { menu.Items.Add(ContextMenuItem("URLを変更", ChangeSelectedTarget, single)); menu.Items.Add(ContextMenuItem("ページタイトルを名前に設定", FetchPageTitle, single)); }
+        if (node is not DirectoryItem and not SeparatorItem) menu.Items.Add(ContextMenuItem(UiText.Get("名前を変更"), RenameSelectedNode, single));
+        if (node is FileItem) menu.Items.Add(ContextMenuItem(UiText.Get("起動対象を変更"), ChangeSelectedTarget, single));
+        else if (node is DirectoryItem) menu.Items.Add(ContextMenuItem(UiText.Get("開く場所を変更"), ChangeSelectedTarget, single));
+        else if (node is UrlItem) { menu.Items.Add(ContextMenuItem(UiText.Get("URLを変更"), ChangeSelectedTarget, single)); menu.Items.Add(ContextMenuItem(UiText.Get("ページタイトルを名前に設定"), FetchPageTitle, single)); }
         if (node is not SeparatorItem)
         {
-            menu.Items.Add(ContextMenuItem("説明を表示・編集", () => EditDescription(node), single));
+            menu.Items.Add(ContextMenuItem(UiText.Get("説明を表示・編集"), () => EditDescription(node), single));
             menu.Items.Add(new Separator());
-            menu.Items.Add(ContextMenuItem("アイコンを変更", () => ChangeIcon_Click(this, new RoutedEventArgs()), single));
-            if (node is FileItem) menu.Items.Add(ContextMenuItem("アイコンを再取得", () => RetryIcon_Click(this, new RoutedEventArgs()), single));
-            if (node is UrlItem) menu.Items.Add(ContextMenuItem("サイトのアイコンを取得", () => { if (Tab is not null && GetSingleSelectedNode() is UrlItem url) _ = TryAddUrlIcon(url.Id, url.Target, url.Name, Tab.Id); }, single));
-            menu.Items.Add(ContextMenuItem("アイコンを標準に戻す", () => ResetIcon_Click(this, new RoutedEventArgs()), single));
+            menu.Items.Add(ContextMenuItem(UiText.Get("アイコンを変更"), () => ChangeIcon_Click(this, new RoutedEventArgs()), single));
+            if (node is FileItem) menu.Items.Add(ContextMenuItem(UiText.Get("アイコンを再取得"), () => RetryIcon_Click(this, new RoutedEventArgs()), single));
+            if (node is UrlItem) menu.Items.Add(ContextMenuItem(UiText.Get("サイトのアイコンを取得"), () => { if (Tab is not null && GetSingleSelectedNode() is UrlItem url) _ = TryAddUrlIcon(url.Id, url.Target, url.Name, Tab.Id); }, single));
+            menu.Items.Add(ContextMenuItem(UiText.Get("アイコンを標準に戻す"), () => ResetIcon_Click(this, new RoutedEventArgs()), single));
         }
         menu.Items.Add(new Separator());
-        menu.Items.Add(ContextMenuItem("削除", DeleteSelected, true));
+        menu.Items.Add(ContextMenuItem(UiText.Get("削除"), DeleteSelected, true));
         container.ContextMenu = menu; menu.IsOpen = true; e.Handled = true;
     }
     private void OpenRootContextMenu(FrameworkElement target)
     {
         SelectedIds.Clear(); _selectionAnchorId = null; _primarySelectedId = null; ApplySelectionVisuals(); target.Focus();
-        var menu = new ContextMenu(); menu.Items.Add(ContextMenuItem("すべて折りたたむ", CollapseAll, true)); menu.Items.Add(ContextMenuItem("LauncherTabの説明を表示・編集", () => EditDescription(null), Tab is not null)); menu.Items.Add(new Separator()); AddCreationItems(menu);
+        var menu = new ContextMenu(); menu.Items.Add(ContextMenuItem(UiText.Get("すべて折りたたむ"), CollapseAll, true)); menu.Items.Add(ContextMenuItem(UiText.Get("LauncherTabの説明を表示・編集"), () => EditDescription(null), Tab is not null)); menu.Items.Add(new Separator()); AddCreationItems(menu);
         target.ContextMenu = menu; menu.IsOpen = true;
     }
     private void CollapseAll()
@@ -298,17 +298,17 @@ public partial class EditorWindow : Window
     }
     private void AddCreationItems(ContextMenu menu)
     {
-        menu.Items.Add(ContextMenuItem("グループを追加", () => AddGroup_Click(this, new RoutedEventArgs()), true));
-        menu.Items.Add(ContextMenuItem("区切り線を追加", () => AddSeparator_Click(this, new RoutedEventArgs()), true));
+        menu.Items.Add(ContextMenuItem(UiText.Get("グループを追加"), () => AddGroup_Click(this, new RoutedEventArgs()), true));
+        menu.Items.Add(ContextMenuItem(UiText.Get("区切り線を追加"), () => AddSeparator_Click(this, new RoutedEventArgs()), true));
         if (IsWebTab)
         {
-            menu.Items.Add(ContextMenuItem("URLを追加", () => AddUrl_Click(this, new RoutedEventArgs()), true));
+            menu.Items.Add(ContextMenuItem(UiText.Get("URLを追加"), () => AddUrl_Click(this, new RoutedEventArgs()), true));
             return;
         }
-        menu.Items.Add(ContextMenuItem("ファイルを追加", () => AddFile_Click(this, new RoutedEventArgs()), true));
-        menu.Items.Add(ContextMenuItem("Directory参照追加（UNC可）", () => AddDirectory_Click(this, new RoutedEventArgs()), true));
-        menu.Items.Add(ContextMenuItem("URLを追加", () => AddUrl_Click(this, new RoutedEventArgs()), true));
-        menu.Items.Add(ContextMenuItem("フォルダを走査して一括登録", () => Scan_Click(this, new RoutedEventArgs()), true));
+        menu.Items.Add(ContextMenuItem(UiText.Get("ファイルを追加"), () => AddFile_Click(this, new RoutedEventArgs()), true));
+        menu.Items.Add(ContextMenuItem(UiText.Get("Directory参照追加（UNC可）"), () => AddDirectory_Click(this, new RoutedEventArgs()), true));
+        menu.Items.Add(ContextMenuItem(UiText.Get("URLを追加"), () => AddUrl_Click(this, new RoutedEventArgs()), true));
+        menu.Items.Add(ContextMenuItem(UiText.Get("フォルダを走査して一括登録"), () => Scan_Click(this, new RoutedEventArgs()), true));
     }
     private static System.Windows.Controls.MenuItem ContextMenuItem(string header, Action action, bool enabled)
     {
@@ -387,7 +387,7 @@ public partial class EditorWindow : Window
         if (Tab is null || IsWebTab) return;
         if (!LauncherRegistrationRules.IsValidSource(source))
         {
-            MessageBox.Show("起動項目を登録できる形式ではありません。", "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(UiText.Get("起動項目を登録できる形式ではありません。"), "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         if (source.Kind == LauncherRegistrationKind.StoreApp)
@@ -398,16 +398,16 @@ public partial class EditorWindow : Window
         }
         if (source.Kind == LauncherRegistrationKind.File && !File.Exists(source.Target) || source.Kind == LauncherRegistrationKind.Directory && !Directory.Exists(source.Target))
         {
-            MessageBox.Show("起動対象が見つかりません。", "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(UiText.Get("起動対象が見つかりません。"), "OpenGepa", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         var tabId = Tab.Id; LauncherNode? added = null;
         if (!Commit(data =>
         {
             var tab = data.Tabs.First(t => t.Id == tabId);
-            var collection = parentId is null ? tab.Children : FindGroup(tab.Children, parentId)?.Children ?? throw new InvalidDataException("登録先Groupが見つかりません。");
+            var collection = parentId is null ? tab.Children : FindGroup(tab.Children, parentId)?.Children ?? throw new InvalidDataException(UiText.Get("登録先Groupが見つかりません。"));
             if (!LauncherRegistrationRules.TryCreateNode(source, collection, out var item) || item is null)
-                throw new InvalidDataException("起動項目を登録できません。");
+                throw new InvalidDataException(UiText.Get("起動項目を登録できません。"));
             var index = targetId is null ? collection.Count : collection.ToList().FindIndex(node => node.Id == targetId);
             if (index < 0) index = collection.Count; else if (after) index++;
             collection.Insert(index, item); NormalizeOrders(tab.Children); added = item;
@@ -454,19 +454,19 @@ public partial class EditorWindow : Window
     private static bool IsCopyDrag(System.Windows.DragEventArgs e) => (e.KeyStates & DragDropKeyStates.ControlKey) != 0;
     public static void MoveNodes(OpenGepaData data, string sourceTabId, string targetTabId, IReadOnlyList<string> sourceIds, string? parentId, string? targetId, bool after)
     {
-        var sourceTab = data.Tabs.FirstOrDefault(t => t.Id == sourceTabId) ?? throw new InvalidDataException("移動元のApp Launcherが見つかりません。");
-        var targetTab = data.Tabs.FirstOrDefault(t => t.Id == targetTabId) ?? throw new InvalidDataException("移動先のApp Launcherが見つかりません。");
-        var selected = sourceIds.Distinct(StringComparer.OrdinalIgnoreCase).Select(id => FindNode(sourceTab.Children, id) ?? throw new InvalidDataException("移動元が見つかりません。")).ToList();
+        var sourceTab = data.Tabs.FirstOrDefault(t => t.Id == sourceTabId) ?? throw new InvalidDataException(UiText.Get("移動元のApp Launcherが見つかりません。"));
+        var targetTab = data.Tabs.FirstOrDefault(t => t.Id == targetTabId) ?? throw new InvalidDataException(UiText.Get("移動先のApp Launcherが見つかりません。"));
+        var selected = sourceIds.Distinct(StringComparer.OrdinalIgnoreCase).Select(id => FindNode(sourceTab.Children, id) ?? throw new InvalidDataException(UiText.Get("移動元が見つかりません。"))).ToList();
         var selectedIds = selected.Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var sources = selected.Where(node => !HasSelectedAncestor(sourceTab.Children, node.Id, selectedIds)).OrderBy(node => NodeOrder(sourceTab.Children, node.Id)).ToList();
         if (sources.Count == 0) return;
-        if (targetTab.IsWebTab && sources.Any(node => node is not GroupNode and not UrlItem and not SeparatorItem)) throw new InvalidDataException("WebランチャーにはURLと区切り線以外を移動できません。");
+        if (targetTab.IsWebTab && sources.Any(node => node is not GroupNode and not UrlItem and not SeparatorItem)) throw new InvalidDataException(UiText.Get("WebランチャーにはURLと区切り線以外を移動できません。"));
         if (sourceTabId == targetTabId && sources.Any(source => source.Id == parentId || source is GroupNode group && parentId is not null && FindNode(group.Children, parentId) is not null))
-            throw new InvalidDataException("自分自身または子孫のGroupへは移動できません。");
-        var newCollection = parentId is null ? targetTab.Children : (FindNode(targetTab.Children, parentId) as GroupNode)?.Children ?? throw new InvalidDataException("移動先Groupが見つかりません。");
+            throw new InvalidDataException(UiText.Get("自分自身または子孫のGroupへは移動できません。"));
+        var newCollection = parentId is null ? targetTab.Children : (FindNode(targetTab.Children, parentId) as GroupNode)?.Children ?? throw new InvalidDataException(UiText.Get("移動先Groupが見つかりません。"));
         foreach (var source in sources)
         {
-            var oldCollection = FindContainingCollection(sourceTab.Children, source.Id) ?? throw new InvalidDataException("移動元が見つかりません。");
+            var oldCollection = FindContainingCollection(sourceTab.Children, source.Id) ?? throw new InvalidDataException(UiText.Get("移動元が見つかりません。"));
             oldCollection.Remove(source);
         }
         var index = targetId is null ? newCollection.Count : newCollection.ToList().FindIndex(x => x.Id == targetId);
@@ -478,14 +478,14 @@ public partial class EditorWindow : Window
     }
     public static void CopyNodes(OpenGepaData data, string sourceTabId, string targetTabId, IReadOnlyList<string> sourceIds, string? parentId, string? targetId, bool after)
     {
-        var sourceTab = data.Tabs.FirstOrDefault(t => t.Id == sourceTabId) ?? throw new InvalidDataException("コピー元のApp Launcherが見つかりません。");
-        var targetTab = data.Tabs.FirstOrDefault(t => t.Id == targetTabId) ?? throw new InvalidDataException("コピー先のApp Launcherが見つかりません。");
-        var selected = sourceIds.Distinct(StringComparer.OrdinalIgnoreCase).Select(id => FindNode(sourceTab.Children, id) ?? throw new InvalidDataException("コピー元が見つかりません。")).ToList();
+        var sourceTab = data.Tabs.FirstOrDefault(t => t.Id == sourceTabId) ?? throw new InvalidDataException(UiText.Get("コピー元のApp Launcherが見つかりません。"));
+        var targetTab = data.Tabs.FirstOrDefault(t => t.Id == targetTabId) ?? throw new InvalidDataException(UiText.Get("コピー先のApp Launcherが見つかりません。"));
+        var selected = sourceIds.Distinct(StringComparer.OrdinalIgnoreCase).Select(id => FindNode(sourceTab.Children, id) ?? throw new InvalidDataException(UiText.Get("コピー元が見つかりません。"))).ToList();
         var selectedIds = selected.Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var sources = selected.Where(node => !HasSelectedAncestor(sourceTab.Children, node.Id, selectedIds)).OrderBy(node => NodeOrder(sourceTab.Children, node.Id)).ToList();
         if (sources.Count == 0) return;
-        if (targetTab.IsWebTab && Walk(sources).Any(node => node is not GroupNode and not UrlItem and not SeparatorItem)) throw new InvalidDataException("WebランチャーにはURLと区切り線以外をコピーできません。");
-        var destination = parentId is null ? targetTab.Children : (FindNode(targetTab.Children, parentId) as GroupNode)?.Children ?? throw new InvalidDataException("コピー先Groupが見つかりません。");
+        if (targetTab.IsWebTab && Walk(sources).Any(node => node is not GroupNode and not UrlItem and not SeparatorItem)) throw new InvalidDataException(UiText.Get("WebランチャーにはURLと区切り線以外をコピーできません。"));
+        var destination = parentId is null ? targetTab.Children : (FindNode(targetTab.Children, parentId) as GroupNode)?.Children ?? throw new InvalidDataException(UiText.Get("コピー先Groupが見つかりません。"));
         var index = targetId is null ? destination.Count : destination.ToList().FindIndex(node => node.Id == targetId);
         if (index < 0) index = destination.Count; else if (after) index++;
         foreach (var source in sources) destination.Insert(index++, CloneNode(source, destination));
@@ -498,7 +498,7 @@ public partial class EditorWindow : Window
         UrlItem url => new UrlItem { Name = UrlRegistrationRules.UniqueName(url.Name, destination), Target = url.Target, Icon = url.Icon, Description = url.Description },
         DirectoryItem directory => CloneDirectory(directory, destination),
         SeparatorItem => new SeparatorItem(),
-        _ => throw new InvalidDataException("この種類の項目はコピーできません。")
+        _ => throw new InvalidDataException(UiText.Get("この種類の項目はコピーできません。"))
     };
     private static GroupNode CloneGroup(GroupNode source, ObservableCollection<LauncherNode> destination)
     {
@@ -508,7 +508,7 @@ public partial class EditorWindow : Window
     }
     private static DirectoryItem CloneDirectory(DirectoryItem source, ObservableCollection<LauncherNode> destination)
     {
-        if (destination.Any(node => DataValidator.NodeLabel(node).Equals(source.Target, StringComparison.OrdinalIgnoreCase))) throw new InvalidDataException("コピー先には同じDirectory参照が既にあります。");
+        if (destination.Any(node => DataValidator.NodeLabel(node).Equals(source.Target, StringComparison.OrdinalIgnoreCase))) throw new InvalidDataException(UiText.Get("コピー先には同じDirectory参照が既にあります。"));
         return new DirectoryItem { Target = source.Target, Icon = source.Icon, Description = source.Description };
     }
     private static int NodeOrder(IEnumerable<LauncherNode> nodes, string id)
@@ -575,11 +575,11 @@ public partial class EditorWindow : Window
         while (stack.Count > 0)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var (path, depth) = stack.Pop(); if (++visited > 100000 || files.Count > 10000 || depth > 256) throw new InvalidOperationException("安全上限に達しました。より小さいディレクトリを選択してください。");
+            var (path, depth) = stack.Pop(); if (++visited > 100000 || files.Count > 10000 || depth > 256) throw new InvalidOperationException(UiText.Get("安全上限に達しました。より小さいディレクトリを選択してください。"));
             try
             {
                 foreach (var dir in Directory.EnumerateDirectories(path)) { cancellationToken.ThrowIfCancellationRequested(); var a = File.GetAttributes(dir); if ((a & (FileAttributes.Hidden | FileAttributes.System | FileAttributes.ReparsePoint)) == 0) stack.Push((dir, depth + 1)); }
-                foreach (var file in Directory.EnumerateFiles(path)) { cancellationToken.ThrowIfCancellationRequested(); if (++visited > 100000 || files.Count >= 10000) throw new InvalidOperationException("安全上限に達しました。より小さいディレクトリを選択してください。"); var ext = Path.GetExtension(file); if (ext.Equals(".exe", StringComparison.OrdinalIgnoreCase) || ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase) || ext.Equals(".bat", StringComparison.OrdinalIgnoreCase) || ext.Equals(".cmd", StringComparison.OrdinalIgnoreCase) || ext.Equals(".ps1", StringComparison.OrdinalIgnoreCase)) files.Add(file); }
+                foreach (var file in Directory.EnumerateFiles(path)) { cancellationToken.ThrowIfCancellationRequested(); if (++visited > 100000 || files.Count >= 10000) throw new InvalidOperationException(UiText.Get("安全上限に達しました。より小さいディレクトリを選択してください。")); var ext = Path.GetExtension(file); if (ext.Equals(".exe", StringComparison.OrdinalIgnoreCase) || ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase) || ext.Equals(".bat", StringComparison.OrdinalIgnoreCase) || ext.Equals(".cmd", StringComparison.OrdinalIgnoreCase) || ext.Equals(".ps1", StringComparison.OrdinalIgnoreCase)) files.Add(file); }
             }
             catch (UnauthorizedAccessException) { skipped++; }
             catch (IOException) { skipped++; }
@@ -598,9 +598,9 @@ public partial class EditorWindow : Window
         foreach (var c in selected)
         {
             var destination = c.DestinationPath.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
-            if (Path.IsPathRooted(destination)) throw new InvalidDataException("登録先は相対パスで指定してください。");
+            if (Path.IsPathRooted(destination)) throw new InvalidDataException(UiText.Get("登録先は相対パスで指定してください。"));
             var segments = destination.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
-            if (segments.Length == 0 || segments.Any(x => x is "." or "..")) throw new InvalidDataException("登録先相対パスが不正です。");
+            if (segments.Length == 0 || segments.Any(x => x is "." or "..")) throw new InvalidDataException(UiText.Get("登録先相対パスが不正です。"));
             var parts = segments.SkipLast(1);
             var current = currentRoot;
             foreach (var part in parts) { var group = current.OfType<GroupNode>().FirstOrDefault(x => x.Name.Equals(part, StringComparison.OrdinalIgnoreCase)); if (group is null) { group = new GroupNode { Name = part, Order = current.Count }; current.Add(group); } current = group.Children; }
@@ -612,7 +612,7 @@ public partial class EditorWindow : Window
         var conflicts = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var errors = new List<string>();
         var duplicateDestinations = selected.GroupBy(x => NormalizeDestinationKey(x.DestinationPath), StringComparer.OrdinalIgnoreCase).Where(x => x.Key is null || x.Count() > 1);
         foreach (var duplicate in duplicateDestinations) foreach (var candidate in duplicate) conflicts.Add(candidate.FullPath);
-        if (conflicts.Count > 0) errors.Add("同じ登録先名が複数選択されています。");
+        if (conflicts.Count > 0) errors.Add(UiText.Get("同じ登録先名が複数選択されています。"));
         var working = _app.Store.Clone(_app.Data);
         foreach (var selectedCandidate in selected)
         {
@@ -644,8 +644,8 @@ public partial class EditorWindow : Window
         for (var i = 0; i < selected.Count; i++)
         {
             progress.Token.ThrowIfCancellationRequested(); var candidate = selected[i];
-            progress.Report($"アイコンを取得しています ({i + 1}/{selected.Count})\n{candidate.DestinationPath}", i, selected.Count + 1);
-            candidate.CachedIcon = _app.IconService.TryExtract(candidate.FullPath, Path.GetFileName(candidate.FullPath)); if (candidate.CachedIcon is null) failures++; progress.Report($"アイコンを取得しています ({i + 1}/{selected.Count})\n{candidate.DestinationPath}", i + 1, selected.Count + 1);
+            progress.Report(UiText.Format("アイコンを取得しています ({0}/{1})\n{2}", i + 1, selected.Count, candidate.DestinationPath), i, selected.Count + 1);
+            candidate.CachedIcon = _app.IconService.TryExtract(candidate.FullPath, Path.GetFileName(candidate.FullPath)); if (candidate.CachedIcon is null) failures++; progress.Report(UiText.Format("アイコンを取得しています ({0}/{1})\n{2}", i + 1, selected.Count, candidate.DestinationPath), i + 1, selected.Count + 1);
         }
         return failures;
     }

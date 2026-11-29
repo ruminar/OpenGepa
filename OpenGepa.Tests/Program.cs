@@ -1,17 +1,26 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using OpenGepa;
 using OpenGepa.McpProtocol;
 using OpenGepa.Models;
 using OpenGepa.Services;
 using OpenGepa.Update;
 
+WithStore((paths, _) =>
+{
+    UiText.SavePreference(paths.BaseDirectory, UiText.Japanese);
+    UiText.LoadPreference(paths.BaseDirectory);
+});
+
 var tests = new (string Name, Action Run)[]
 {
     ("Name normalization", TestNameNormalization),
     ("Application version display", TestApplicationVersionDisplay),
+    ("Display language preference, translations and placeholders", TestDisplayLanguage),
     ("Sibling duplicate rejection", TestDuplicateNames),
     ("Empty launcher state", TestEmptyLauncherState),
     ("Icon-set app icon cycle", TestIconSetAppIconCycle),
@@ -363,6 +372,69 @@ static void TestApplicationVersionDisplay()
     Equal("不明", ApplicationVersionRules.Display(null));
 }
 
+static void TestDisplayLanguage()
+{
+    Equal(UiText.Japanese, UiText.ResolveLanguage(null, CultureInfo.GetCultureInfo("ja-JP")));
+    Equal(UiText.English, UiText.ResolveLanguage(null, CultureInfo.GetCultureInfo("fr-FR")));
+    Equal(UiText.SimplifiedChinese, UiText.ResolveLanguage(null, CultureInfo.GetCultureInfo("zh-CN")));
+    Equal(UiText.English, UiText.ResolveLanguage(null, CultureInfo.GetCultureInfo("zh-TW")));
+    Equal(UiText.SimplifiedChinese, UiText.ResolveLanguage("zh-Hans", CultureInfo.GetCultureInfo("ja-JP")));
+    Equal(UiText.SystemLanguage, UiText.NormalizePreference("invalid"));
+    WithStore((paths, store) =>
+    {
+        var tab = new LauncherTab { Name = "起動履歴" };
+        store.Save(Data(tab));
+        var original = File.ReadAllBytes(paths.DataFile);
+        Equal(UiText.SystemLanguage, UiText.ReadPreference(paths.BaseDirectory));
+        try
+        {
+            UiText.SavePreference(paths.BaseDirectory, UiText.English);
+            UiText.LoadPreference(paths.BaseDirectory);
+            Equal(UiText.English, UiText.Language);
+            Equal("Settings", UiText.Get("設定"));
+            Equal("Exit", UiText.Get("終了"));
+            var loaded = store.Load().Data;
+            Equal("起動履歴", loaded.Tabs.Single(item => item.Id == tab.Id).DisplayName);
+            var history = loaded.Tabs.Single(item => item.Id == BuiltInTabs.HistoryId);
+            Equal("Launch history", history.DisplayName);
+            Equal("起動履歴", history.Name);
+
+            UiText.SavePreference(paths.BaseDirectory, UiText.SimplifiedChinese);
+            Equal(UiText.English, UiText.Language);
+            UiText.LoadPreference(paths.BaseDirectory);
+            Equal("设置", UiText.Get("設定"));
+            Equal("退出", UiText.Get("終了"));
+            Equal("启动历史", history.DisplayName);
+            True(File.ReadAllBytes(paths.DataFile).SequenceEqual(original));
+        }
+        finally
+        {
+            UiText.SavePreference(paths.BaseDirectory, UiText.Japanese);
+            UiText.LoadPreference(paths.BaseDirectory);
+        }
+    });
+
+    using var resource = typeof(UiText).Assembly.GetManifestResourceStream("OpenGepa.Strings.json");
+    using var catalog = System.Text.Json.JsonDocument.Parse(resource!);
+    var keys = new HashSet<string>(StringComparer.Ordinal);
+    foreach (var entry in catalog.RootElement.EnumerateObject())
+    {
+        True(keys.Add(entry.Name), entry.Name);
+        Equal(2, entry.Value.GetArrayLength());
+        foreach (var translation in entry.Value.EnumerateArray())
+        {
+            var value = translation.GetString()!;
+            True(!string.IsNullOrWhiteSpace(value), entry.Name);
+            True(Arguments(entry.Name).SequenceEqual(Arguments(value)), entry.Name);
+        }
+    }
+    True(keys.Count > 350);
+
+    static IEnumerable<string> Arguments(string value) =>
+        Regex.Matches(value, @"\{\d+(?:,-?\d+)?(?::[^{}]+)?\}")
+            .Select(match => match.Value).Order(StringComparer.Ordinal);
+}
+
 static void TestCrossLauncherCopy()
 {
     var sourceFile = new FileItem { Name = "Tool.exe", Target = "C:\\Tools\\Tool.exe", Icon = "icon/tool.png", Description = "source" };
@@ -458,7 +530,43 @@ static void TestEditorExpansionPersistence()
             var before = (System.Windows.Controls.TreeViewItem)root.ItemContainerGenerator.ContainerFromItem(root.Items[0]); before.IsExpanded = true; tree.UpdateLayout();
             True(app.TryCommit(data => ((FileItem)((GroupNode)data.Tabs[0].Children[0]).Children[0]).Name = "Renamed.exe", out var error), error);
             tree.UpdateLayout(); var refreshedRoot = (System.Windows.Controls.TreeViewItem)tree.ItemContainerGenerator.ContainerFromItem(tree.Items[0]); var after = (System.Windows.Controls.TreeViewItem)refreshedRoot.ItemContainerGenerator.ContainerFromItem(refreshedRoot.Items[0]); True(refreshedRoot.IsExpanded); True(after.IsExpanded);
-            window.Hide(); application.Shutdown();
+            window.Hide();
+            try
+            {
+                foreach (var (language, title, updateButton, emptyText) in new[]
+                {
+                    ("ja", "OpenGepa - 設定", "アプリの更新を確認", "表示されているランチャーがありません。"),
+                    ("en", "OpenGepa - Settings", "Check for updates", "No launchers are visible."),
+                    ("zh-Hans", "OpenGepa - 设置", "检查更新", "没有可见的启动器。")
+                })
+                {
+                    UiText.SavePreference(path, language);
+                    UiText.LoadPreference(path);
+                    var localized = new SettingsWindow(app) { ShowInTaskbar = false, Left = -10000, Top = -10000, Opacity = 0 };
+                    localized.Show();
+                    localized.RefreshData();
+                    localized.UpdateLayout();
+                    Equal(title, localized.Title);
+                    var picker = (System.Windows.Controls.ComboBox)localized.FindName("DisplayLanguageCombo");
+                    Equal(language, picker.SelectedValue);
+                    Equal(4, picker.Items.Count);
+                    var button = (System.Windows.Controls.Button)localized.FindName("UpdateCheckButton");
+                    Equal(updateButton, button.Content);
+                    True(button.ActualWidth >= 150);
+                    var localizedLauncher = new MainWindow(app);
+                    True(((System.Windows.Controls.TextBlock)localizedLauncher.FindName("EmptyText")).Text.StartsWith(emptyText, StringComparison.Ordinal));
+                    picker.SelectedValue = "system";
+                    Equal("system", UiText.ReadPreference(path));
+                    Equal(language, UiText.Language);
+                    localized.Hide();
+                }
+            }
+            finally
+            {
+                UiText.SavePreference(path, UiText.Japanese);
+                UiText.LoadPreference(path);
+                application.Shutdown();
+            }
         }
         catch (Exception ex) { failure = ex; }
         finally { try { Directory.Delete(path, true); } catch { } }

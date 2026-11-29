@@ -17,5 +17,5 @@ public static class LauncherTabDeletionRules
         return true;
     }
 
-    public static string ConfirmationMessage(LauncherTab tab) => $"「{tab.Name}」を削除しますか？\n\n【警告】\nこのランチャータブに含まれるすべてのGroup、項目、区切り線、およびタブ設定が削除されます。\nこの操作は元に戻せません。";
+    public static string ConfirmationMessage(LauncherTab tab) => UiText.Format("「{0}」を削除しますか？\n\n【警告】\nこのランチャータブに含まれるすべてのGroup、項目、区切り線、およびタブ設定が削除されます。\nこの操作は元に戻せません。", tab.Name);
 }
