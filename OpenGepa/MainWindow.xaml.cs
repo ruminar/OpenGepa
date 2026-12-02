@@ -16,9 +16,11 @@ public partial class MainWindow : Window
 {
     private readonly AppService _app;
     private bool _refreshing, _launching, _dialogOpen, _settingSearch;
+    private readonly LauncherClickSequence _treeClickSequence = new();
     private TreeViewItem? _pressedTreeItem;
     private bool _pressedTreeExpander;
-    private bool _pressedTreeModifier, _lastTreeClickModifier;
+    private bool _pressedTreeModifier;
+    private int _pressedTreeClickCount;
     private System.Windows.Point _treeDragStart, _tabDragStart;
     private string? _treeDragNodeId, _tabDragTabId;
     private LauncherRegistrationDragInfo? _launcherRegistrationDrag;
@@ -166,6 +168,7 @@ public partial class MainWindow : Window
         _pressedTreeItem = FindAncestor<TreeViewItem>(source);
         _pressedTreeExpander = FindAncestor<System.Windows.Controls.Primitives.ToggleButton>(source) is not null;
         _pressedTreeModifier = LauncherClickRules.BlocksMouseAction(Keyboard.Modifiers);
+        _pressedTreeClickCount = e.ClickCount;
         _treeDragNodeId = null;
         _launcherRegistrationDrag = null;
         _treeDragStarted = false;
@@ -197,17 +200,19 @@ public partial class MainWindow : Window
     private async void LauncherTree_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         var pressedItem = _pressedTreeItem; var pressedExpander = _pressedTreeExpander; var modified = _pressedTreeModifier || LauncherClickRules.BlocksMouseAction(Keyboard.Modifiers);
-        var dragged = _treeDragStarted;
-        _pressedTreeItem = null; _pressedTreeExpander = false; _pressedTreeModifier = false; _lastTreeClickModifier = modified; _treeDragStarted = false;
+        var dragged = _treeDragStarted; var windowsClickCount = _pressedTreeClickCount;
+        _pressedTreeItem = null; _pressedTreeExpander = false; _pressedTreeModifier = false; _pressedTreeClickCount = 0; _treeDragStarted = false;
         var releasedItem = FindAncestor<TreeViewItem>(e.OriginalSource as DependencyObject);
-        if (dragged || pressedItem is null || pressedExpander || modified || !ReferenceEquals(pressedItem, releasedItem)) return;
-        if (pressedItem.DataContext is GroupNode && e.ClickCount == 1) { pressedItem.IsExpanded = !pressedItem.IsExpanded; e.Handled = true; return; }
-        if (pressedItem.DataContext is LauncherNode launcher && ShouldLaunch(launcher, 1)) { e.Handled = true; await Launch(launcher); }
-    }
-    private async void LauncherTree_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        var hit = LauncherTree.InputHitTest(e.GetPosition(LauncherTree)) as DependencyObject; var item = FindAncestor<TreeViewItem>(hit);
-        if (item?.DataContext is LauncherNode launcher && !_pressedTreeModifier && !_lastTreeClickModifier && !LauncherClickRules.BlocksMouseAction(Keyboard.Modifiers) && ShouldLaunch(launcher, 2)) { e.Handled = true; await Launch(launcher); }
+        if (dragged || pressedExpander || modified || pressedItem?.DataContext is not LauncherNode launcher ||
+            !ReferenceEquals(pressedItem, releasedItem))
+        {
+            _treeClickSequence.Reset();
+            return;
+        }
+
+        var clickCount = _treeClickSequence.Complete(_app.SelectedTab?.Id, launcher.Id, windowsClickCount);
+        if (launcher is GroupNode && clickCount == 1) { pressedItem.IsExpanded = !pressedItem.IsExpanded; e.Handled = true; return; }
+        if (LauncherClickRules.ShouldLaunch(launcher, _app.Data.ItemLaunch, clickCount)) { e.Handled = true; await Launch(launcher); }
     }
     private async void LauncherTree_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
@@ -227,6 +232,7 @@ public partial class MainWindow : Window
         if (e.LeftButton != MouseButtonState.Pressed || (_treeDragNodeId is null && _launcherRegistrationDrag is null)) return;
         var point = e.GetPosition(LauncherTree); if (Math.Abs(point.X - _treeDragStart.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(point.Y - _treeDragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
         _treeDragStarted = true;
+        _treeClickSequence.Reset();
         if (_launcherRegistrationDrag is { } registration)
         {
             _launcherRegistrationDrag = null;
@@ -303,12 +309,6 @@ public partial class MainWindow : Window
         foreach (var file in addedFiles) { var icon = _app.IconService.TryExtract(file.Target, file.Name); if (icon is not null) SetNodeIcon(file.Id, icon); }
     }
 
-    private bool ShouldLaunch(LauncherNode item, int clickCount)
-    {
-        if (!IsLaunchable(item)) return false;
-        var target = item is UsageDisplayItem usage ? usage.CurrentItem : item;
-        return target is StoreAppItem or PresetItem or WindowsMenuShortcutItem || target is not null && _app.Data.ItemLaunch.GetClickCount(target) == clickCount;
-    }
     private static bool IsLaunchable(LauncherNode item) => item is FileItem or DirectoryItem or UrlItem or StoreAppItem or PresetItem || item is UsageDisplayItem { IsAvailable: true, CurrentItem: not null };
 
     private void LauncherTree_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)

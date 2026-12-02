@@ -46,6 +46,7 @@ var tests = new (string Name, Action Run)[]
     ("Item launch click defaults", TestItemLaunchClickDefaults),
     ("Launcher position mode stays local", TestLauncherPositionMode),
     ("Modified clicks do not launch items", TestModifiedClickRules),
+    ("Launcher mouse click sequences launch each item once", TestLauncherMouseClickSequences),
     ("Launcher separator interaction requires Ctrl", TestSeparatorInteractionRules),
     ("Tab strip widens only for vertical scrolling", TestTabStripLayoutRules),
     ("Launcher reorder keeps scope", TestLauncherReorderRules),
@@ -732,6 +733,50 @@ static void TestModifiedClickRules()
     True(!LauncherClickRules.BlocksMouseAction(System.Windows.Input.ModifierKeys.None));
     True(!LauncherClickRules.BlocksMouseAction(System.Windows.Input.ModifierKeys.Alt));
 }
+static void TestLauncherMouseClickSequences()
+{
+    var settings = new ItemLaunchSettings();
+    var file = new FileItem();
+    var directory = new DirectoryItem();
+    var url = new UrlItem();
+    var shortcut = new WindowsMenuShortcutItem();
+    var store = new StoreAppItem();
+    var preset = new PresetItem();
+    var history = new UsageDisplayItem { IsAvailable = true, CurrentItem = directory };
+    var unavailable = new UsageDisplayItem { IsAvailable = false, CurrentItem = file };
+
+    Check(file, settings, 1);
+    Check(directory, settings, 2);
+    Check(url, settings, 2);
+    Check(history, settings, 2);
+    Check(unavailable, settings);
+    Check(new SeparatorItem(), settings);
+    Check(new GroupNode(), settings);
+
+    var doubleClickFiles = new ItemLaunchSettings { FileItemClickCount = 2 };
+    Check(file, doubleClickFiles, 2);
+    foreach (var special in new LauncherNode[] { shortcut, store, preset })
+        Check(special, doubleClickFiles, 1);
+
+    var sequence = new LauncherClickSequence();
+    Equal(1, sequence.Complete("tab", "file-a", 1));
+    Equal(1, sequence.Complete("tab", "file-b", 2));
+    Equal(2, sequence.Complete("tab", "file-b", 3));
+    Equal(1, sequence.Complete("other-tab", "file-b", 4));
+    Equal(1, sequence.Complete("other-tab", "file-b", 1));
+    Equal(1, sequence.Complete("other-tab", "file-b", 3));
+    sequence.Reset();
+    Equal(1, sequence.Complete("other-tab", "file-b", 4));
+
+    static void Check(LauncherNode item, ItemLaunchSettings settings, params int[] expected)
+    {
+        var sequence = new LauncherClickSequence();
+        var launches = Enumerable.Range(1, 4).Where(count =>
+            LauncherClickRules.ShouldLaunch(item, settings, sequence.Complete("tab", item.Id, count))).ToArray();
+        True(launches.SequenceEqual(expected), $"Unexpected launch clicks for {item.GetType().Name}: {string.Join(", ", launches)}");
+    }
+}
+
 static void TestLauncherReorderRules()
 {
     var nodes = new ObservableCollection<LauncherNode> { new FileItem { Name = "A", Order = 0 }, new FileItem { Name = "B", Order = 1 }, new FileItem { Name = "C", Order = 2 } };

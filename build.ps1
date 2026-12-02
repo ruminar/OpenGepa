@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
   [ValidateSet('Local', 'Release')][string]$Distribution = 'Local',
   [string]$SigningCertificate,
@@ -7,6 +7,9 @@ param(
   [string]$AssetPrefix = 'OpenGepa'
 )
 $ErrorActionPreference = 'Stop'
+if ($Distribution -eq 'Release' -and $PSVersionTable.PSVersion.Major -lt 7) {
+  throw '署名付きのリリースを作成するには、PowerShell 7 (pwsh) で build.ps1 を実行してください。'
+}
 $runtime = 'win-x64'; $project = Join-Path $PSScriptRoot 'OpenGepa\OpenGepa.csproj'
 $sourceVersion = dotnet msbuild $project -nologo '-getProperty:Version' '-p:Configuration=Release' "-p:RuntimeIdentifier=$runtime"
 if ($LASTEXITCODE -ne 0 -or $sourceVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'OpenGepaのVersionを取得できません。' }
