@@ -1,0 +1,10 @@
+Copyright (c) 2026 るみなー先生
+
+SPDX-License-Identifier: GPL-3.0-only
+
+The original OpenGepa source code, documentation, and artwork are licensed
+under the GNU General Public License, version 3 only. See LICENSE for
+the full license text. OpenGepa is provided without warranty.
+
+Third-party material retains its original copyright, license, and attribution
+notices. See THIRD-PARTY-NOTICES.md for the dependencies in the Windows package.

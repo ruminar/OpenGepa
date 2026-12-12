@@ -203,7 +203,11 @@ Profileを読み込むと、現在のアプリ／Webランチャー設定は読�
 
 ## ライセンス
 
-[MIT License](LICENSE)
+OpenGepaの自作部分は [GNU General Public License v3.0 only（GPL-3.0-only）](https://www.gnu.org/licenses/gpl-3.0.html) で提供します。著作権者は るみなー先生（© 2026）です。
+
+- ソース配布では [ライセンス本文](LICENSE)、[著作権表示](COPYRIGHT.txt)、[第三者ライセンス](THIRD-PARTY-NOTICES.md)、[CHANGELOG](CHANGELOG.md) を参照してください。
+- Windows配布ZIPでは、同じファイルを `app/versions/<version>/` に同梱しています。OpenGepaの対応するソースは配布ZIPと同じリリースページから、同梱ライブラリのソースは第三者ライセンスに記載したリンクから入手できます。
+- 過去に公開したリリースには、各リリースの公開時のライセンスが適用されます。
 
 ## 宣伝画像
 

@@ -10,6 +10,8 @@
 | `iconSet_cherry.zip` | 桜をテーマにしたアイコンセット |
 | `iconSet_halloween.zip` | ハロウィンをテーマにしたアイコンセット |
 
+収録アイコンセットは [GPL-3.0-only](../../LICENSE) で提供します。各ZIPに、ライセンス本文と[著作権表示](../../COPYRIGHT.txt)を同梱しています。
+
 ### OpenGepaで使う
 
 1. 使用したいZIPを選びます。

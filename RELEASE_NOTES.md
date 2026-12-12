@@ -1,5 +1,11 @@
 # リリースノート
 
+## 0.5.5
+
+- OpenGepaの自作部分のライセンスをGPL-3.0-onlyに変更しました。本体ZIPと標準アイコンセットZIPにライセンス本文と著作権表示を同梱しています。本体ZIPには依存ライブラリのライセンスと帰属表示も同梱しています。
+- 0.5.4から通常の自動更新で適用できます。［設定］→［一般］→［アプリの更新を確認］からも確認できます。
+- [OpenGepa 0.5.5のソースコードとビルドスクリプト](https://github.com/ruminar/OpenGepa/archive/refs/tags/0.5.5.zip) · [同梱ライブラリのライセンスと対応するソースコード](https://github.com/ruminar/OpenGepa/blob/0.5.5/THIRD-PARTY-NOTICES.md)
+
 ## 0.5.4
 
 - シングルクリックで起動する項目をダブルクリックしても、最初のクリックで一度だけ起動するよう修正。Windows Menu、ストアアプリ、Windows主要操作にも適用されます。

@@ -33,6 +33,10 @@ try {
   dotnet publish OpenGepa.Launcher\OpenGepa.Launcher.csproj @publish -p:PublishSingleFile=true -p:EnableSingleFileAnalyzer=false -o (Join-Path $staging 'launcher'); if ($LASTEXITCODE -ne 0) { throw '起動窓口の発行に失敗しました。' }
   dotnet publish OpenGepa.Mcp.Launcher\OpenGepa.Mcp.Launcher.csproj @publish -p:PublishSingleFile=true -p:EnableSingleFileAnalyzer=false -o (Join-Path $staging 'mcp-launcher'); if ($LASTEXITCODE -ne 0) { throw 'MCP窓口の発行に失敗しました。' }
   Copy-Item -LiteralPath (Join-Path $staging 'launcher\OpenGepa.exe') -Destination $publishDir; Copy-Item -LiteralPath (Join-Path $staging 'mcp-launcher\OpenGepa.Mcp.exe') -Destination $publishDir
+  foreach ($legalFile in 'LICENSE', 'COPYRIGHT.txt', 'THIRD-PARTY-NOTICES.md', 'CHANGELOG.md') {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $legalFile) -Destination $appOut
+  }
+  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'licenses') -Destination $appOut -Recurse
   $inventory = @(Get-ChildItem -LiteralPath $appOut -File -Recurse | ForEach-Object { $_.FullName.Substring($appOut.Length + 1).Replace('\','/') }); [IO.File]::WriteAllText((Join-Path $appOut '.package-files.json'), (ConvertTo-Json $inventory -Compress), [Text.UTF8Encoding]::new($false))
   Copy-Item README.md (Join-Path $publishDir 'README.md'); Copy-Item RELEASE_NOTES.md (Join-Path $publishDir 'RELEASE_NOTES.md'); Compress-Archive -Path "$publishDir\*" -DestinationPath $zipPath -CompressionLevel Optimal
   if ($Distribution -eq 'Release') {
