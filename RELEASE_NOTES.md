@@ -1,8 +1,10 @@
 # リリースノート
 
-## 未リリース
+## 0.5.6
 
 - ［Windows主要操作］→［メディア コントロール］→［音量］に［音量ミキサー］と［サウンド設定］を追加。アプリ別の音量調整や音声出力先の選択に使うWindows設定画面を開けます。
+- 0.5.5から通常の自動更新で適用できます。［設定］→［一般］→［アプリの更新を確認］からも確認できます。
+- [OpenGepa 0.5.6のソースコードとビルドスクリプト](https://github.com/ruminar/OpenGepa/archive/refs/tags/0.5.6.zip) · [同梱ライブラリのライセンスと対応するソースコード](https://github.com/ruminar/OpenGepa/blob/0.5.6/THIRD-PARTY-NOTICES.md)
 
 ## 0.5.5
 
