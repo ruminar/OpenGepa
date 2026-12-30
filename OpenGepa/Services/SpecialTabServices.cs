@@ -478,7 +478,7 @@ public sealed class PresetService
             return $"shell:AppsFolder\\{aumid}";
         }
         if (item.Id == "amd-software") return FindAmdSoftwarePath();
-        if (item.Id is "settings" or "search" or "installed-apps" or "default-apps" or "system" or "windows-update" or "mouse-settings" or "display-settings" or "bluetooth-settings" or "printers-settings")
+        if (item.Id is "settings" or "search" or "installed-apps" or "default-apps" or "system" or "windows-update" or "mouse-settings" or "display-settings" or "bluetooth-settings" or "printers-settings" or "volume-mixer" or "sound-settings")
             return "shell:AppsFolder\\windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
         if (item.Id == "microsoft-store") return "shell:AppsFolder\\Microsoft.WindowsStore_8wekyb3d8bbwe!App";
         if (item.Id == "windows-security") return "shell:AppsFolder\\Microsoft.SecHealthUI_8wekyb3d8bbwe!SecHealthUI";
@@ -546,6 +546,8 @@ public sealed class PresetService
         P("windows-security", "セキュリティと更新", 710, "Windows セキュリティ", "windowsdefender:"), P("credential-manager", "セキュリティと更新", 720, "資格情報マネージャー", "control.exe", "/name Microsoft.CredentialManager"), P("windows-update", "セキュリティと更新", 730, "Windows Update", "ms-settings:windowsupdate"), P("firewall-advanced", "セキュリティと更新", 740, "Windows Defender ファイアウォール（詳細設定）", "wf.msc"),
         N("lock", "電源とセッション", 810, "ロック", "rundll32.exe", "user32.dll,LockWorkStation", false, true), N("sign-out", "電源とセッション", 820, "サインアウト", "shutdown.exe", "/l", false, true), N("sleep", "電源とセッション", 830, "スリープ", "rundll32.exe", "powrprof.dll,SetSuspendState 0,1,0", false, true), N("shutdown", "電源とセッション", 840, "シャットダウン", "shutdown.exe", "/s /t 0", false, true), N("restart", "電源とセッション", 850, "再起動", "shutdown.exe", "/r /t 0", false, true),
         N("media-previous", "メディア コントロール", 860, "前の曲", ""), N("media-play-pause", "メディア コントロール", 870, "再生／一時停止", ""), N("media-next", "メディア コントロール", 880, "次の曲", ""), N("media-stop", "メディア コントロール", 890, "停止", ""), N("media-volume-down", "メディア コントロール/音量", 910, "音量を下げる", ""), N("media-volume-up", "メディア コントロール/音量", 920, "音量を上げる", ""), N("media-volume-mute", "メディア コントロール/音量", 930, "ミュート切替", ""),
+        P("volume-mixer", "メディア コントロール/音量", 940, "音量ミキサー", "ms-settings:apps-volume"),
+        P("sound-settings", "メディア コントロール/音量", 950, "サウンド設定", "ms-settings:sound"),
     ];
 
     private static PresetDefinition P(string id, string group, int order, string name, string file, string arguments = "", bool runAsAdmin = false, bool requiresConfirmation = false) => new(id, group, order, name, file, arguments, runAsAdmin, requiresConfirmation, true, McpAllowedIds.Contains(id));

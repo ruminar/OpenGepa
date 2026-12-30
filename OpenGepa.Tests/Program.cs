@@ -381,6 +381,10 @@ static void TestDisplayLanguage()
     Equal(UiText.English, UiText.ResolveLanguage(null, CultureInfo.GetCultureInfo("zh-TW")));
     Equal(UiText.SimplifiedChinese, UiText.ResolveLanguage("zh-Hans", CultureInfo.GetCultureInfo("ja-JP")));
     Equal(UiText.SystemLanguage, UiText.NormalizePreference("invalid"));
+    Equal("Volume mixer", UiText.Get("音量ミキサー", UiText.English));
+    Equal("Sound settings", UiText.Get("サウンド設定", UiText.English));
+    Equal("音量混音器", UiText.Get("音量ミキサー", UiText.SimplifiedChinese));
+    Equal("声音设置", UiText.Get("サウンド設定", UiText.SimplifiedChinese));
     WithStore((paths, store) =>
     {
         var tab = new LauncherTab { Name = "起動履歴" };
@@ -882,9 +886,15 @@ static void TestMediaPresetHierarchy()
     True(media.Children.OfType<PresetItem>().Select(item => item.Icon).SequenceEqual(["iconSet/mediaPrevious.png", "iconSet/mediaPlayPause.png", "iconSet/mediaNext.png", "iconSet/mediaStop.png"]));
     True(media.Children.OfType<PresetItem>().Select(item => item.DisplayGlyph).SequenceEqual(["⏮", "⏯", "⏭", "⏹"]));
     var volume = media.Children.OfType<GroupNode>().Single(group => group.Name == "音量");
-    True(volume.Children.OfType<PresetItem>().Select(item => item.PresetId).SequenceEqual(["media-volume-down", "media-volume-up", "media-volume-mute"]));
-    True(volume.Children.OfType<PresetItem>().Select(item => item.Icon).SequenceEqual(["iconSet/volumeDown.png", "iconSet/volumeUp.png", "iconSet/volumeMute.png"]));
-    True(volume.Children.OfType<PresetItem>().Select(item => item.DisplayGlyph).SequenceEqual(["🔈", "🔊", "🔇"]));
+    var volumeItems = volume.Children.OfType<PresetItem>().ToArray();
+    True(volumeItems.Select(item => item.PresetId).SequenceEqual(["media-volume-down", "media-volume-up", "media-volume-mute", "volume-mixer", "sound-settings"]));
+    True(volumeItems.Select(item => item.Icon).SequenceEqual(["iconSet/volumeDown.png", "iconSet/volumeUp.png", "iconSet/volumeMute.png", null, null]));
+    True(volumeItems.Select(item => item.DisplayGlyph).SequenceEqual(["🔈", "🔊", "🔇", "⚙", "⚙"]));
+    var definitions = service.AvailableDefinitions();
+    var mixer = definitions.Single(item => item.Id == "volume-mixer");
+    var sound = definitions.Single(item => item.Id == "sound-settings");
+    True(mixer is { Name: "音量ミキサー", FileName: "ms-settings:apps-volume", Arguments: "", RunAsAdmin: false, RequiresConfirmation: false });
+    True(sound is { Name: "サウンド設定", FileName: "ms-settings:sound", Arguments: "", RunAsAdmin: false, RequiresConfirmation: false });
     Equal("⚙", new PresetItem { PresetId = "settings" }.DisplayGlyph);
 }
 static void TestStoreAppRefreshCache()
@@ -1196,7 +1206,7 @@ static void TestDeferredPersistence()
 static void TestMcpPresetPolicy()
 {
     var service = new PresetService(new StoreAppsService([new StoreAppEntry("Placeholder", "Placeholder!App")]));
-    var definitions = service.AllDefinitions(); Equal(68, definitions.Count); Equal(68, definitions.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count());
+    var definitions = service.AllDefinitions(); Equal(70, definitions.Count); Equal(70, definitions.Select(item => item.Id).Distinct(StringComparer.Ordinal).Count());
     var allControlPanelItems = definitions.Single(item => item.Id == "all-control-panel-items");
     Equal("システムとデバイス", allControlPanelItems.Group); Equal("explorer.exe", allControlPanelItems.FileName); Equal("shell:::{ED7BA470-8E54-465E-825C-99712043E01C}", allControlPanelItems.Arguments); True(!allControlPanelItems.AllowMcp);
     var expectedAllowed = new[]

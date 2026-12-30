@@ -451,6 +451,8 @@
   "音量を下げる": ["Volume down", "降低音量"],
   "音量を上げる": ["Volume up", "提高音量"],
   "ミュート切替": ["Toggle mute", "切换静音"],
+  "音量ミキサー": ["Volume mixer", "音量混音器"],
+  "サウンド設定": ["Sound settings", "声音设置"],
   "昇格ヘルパーの要求が不正です。": ["The elevation helper request is invalid.", "提权辅助程序的请求无效。"],
   "ショートカット作成要求が不正です。": ["Invalid shortcut creation request.", "创建快捷方式的请求无效。"],
   "ショートカット削除要求が不正です。": ["Invalid shortcut deletion request.", "删除快捷方式的请求无效。"],
