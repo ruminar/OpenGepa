@@ -15,7 +15,14 @@ public sealed class PresetVisibilityRow
 public partial class SettingsWindow : Window
 {
     private readonly AppService _app; private bool _refreshing;
-    public SettingsWindow(AppService app) { InitializeComponent(); _app = app; _app.UsageDataChanged += (_, _) => Dispatcher.BeginInvoke(() => RefreshData()); }
+    public SettingsWindow(AppService app)
+    {
+        InitializeComponent();
+        _app = app;
+        DisplayLanguageCombo.ItemsSource = UiText.SupportedLanguages.Prepend(
+            new UiText.LanguageOption(UiText.SystemLanguage, UiText.Get("Windowsの表示言語に従う"))).ToArray();
+        _app.UsageDataChanged += (_, _) => Dispatcher.BeginInvoke(() => RefreshData());
+    }
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { if (!App.IsExiting) { e.Cancel = true; Hide(); } }
     private void Window_StateChanged(object? sender, EventArgs e) { if (WindowState == WindowState.Minimized) { WindowState = WindowState.Normal; Hide(); } }
     public void RefreshData(string? selectedTabId = null, bool restoreFocus = false)

@@ -6,13 +6,8 @@
             <TabItem Header="{local:Text '一般'}"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="14"><CheckBox x:Name="StartupCheck" Content="{local:Text 'Windows起動時にOpenGepaを起動する'}" Checked="StartupCheck_Changed" Unchecked="StartupCheck_Changed" Foreground="{DynamicResource ItemForegroundBrush}"/><GroupBox Header="{local:Text 'アプリの更新'}" Foreground="{DynamicResource ItemForegroundBrush}" Margin="0,14,0,0"><StackPanel Margin="10"><TextBlock Text="{local:Text 'GitHub Releasesの署名済み正式版を確認します。更新は確認後に再起動して適用されます。'}" TextWrapping="Wrap" Foreground="{DynamicResource MutedForegroundBrush}"/><Button x:Name="UpdateCheckButton" Content="{local:Text 'アプリの更新を確認'}" MinWidth="150" HorizontalAlignment="Right" Margin="0,8,0,0" Click="CheckForUpdate_Click"/></StackPanel></GroupBox><TextBlock Margin="0,14,0,0" Text="{local:Text 'ランチャーの検索語とGroupの展開状態は、OpenGepaの実行中だけ保持します。再起動後はすべて折りたたんだ状態です。'}" TextWrapping="Wrap" Foreground="{DynamicResource MutedForegroundBrush}"/>
                 <GroupBox Header="{local:Text 表示言語}" Foreground="{DynamicResource ItemForegroundBrush}" Margin="0,14,0,0">
                     <StackPanel Margin="10">
-                        <ComboBox x:Name="DisplayLanguageCombo" SelectedValuePath="Tag" SelectionChanged="DisplayLanguageCombo_SelectionChanged"
-                                  AutomationProperties.Name="{local:Text 表示言語}">
-                            <ComboBoxItem Tag="system" Content="{local:Text Windowsの表示言語に従う}"/>
-                            <ComboBoxItem Tag="ja" Content="日本語"/>
-                            <ComboBoxItem Tag="en" Content="English"/>
-                            <ComboBoxItem Tag="zh-Hans" Content="简体中文"/>
-                        </ComboBox>
+                        <ComboBox x:Name="DisplayLanguageCombo" SelectedValuePath="Code" DisplayMemberPath="DisplayName"
+                                  SelectionChanged="DisplayLanguageCombo_SelectionChanged" AutomationProperties.Name="{local:Text 表示言語}"/>
                         <TextBlock Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource MutedForegroundBrush}"
                                    Text="{local:Text 表示言語の変更は、OpenGepaを再起動すると反映されます。}"/>
                     </StackPanel>

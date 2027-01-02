@@ -375,12 +375,27 @@ static void TestApplicationVersionDisplay()
 
 static void TestDisplayLanguage()
 {
-    Equal(UiText.Japanese, UiText.ResolveLanguage(null, CultureInfo.GetCultureInfo("ja-JP")));
-    Equal(UiText.English, UiText.ResolveLanguage(null, CultureInfo.GetCultureInfo("fr-FR")));
-    Equal(UiText.SimplifiedChinese, UiText.ResolveLanguage(null, CultureInfo.GetCultureInfo("zh-CN")));
-    Equal(UiText.English, UiText.ResolveLanguage(null, CultureInfo.GetCultureInfo("zh-TW")));
+    string[] languages = ["ja", "en", "zh-Hans", "zh-Hant", "ko", "de", "fr", "es", "pt-BR", "ru"];
+    True(languages.SequenceEqual(UiText.SupportedLanguages.Select(option => option.Code)));
+    foreach (var language in languages)
+    {
+        var date = new DateOnly(2024, 12, 27).ToString(
+            UiText.Get("yyyy年M月d日", language), CultureInfo.GetCultureInfo(language));
+        True(date.Contains("2024", StringComparison.Ordinal) && date.Contains("27", StringComparison.Ordinal), $"{language}: {date}");
+    }
+    foreach (var (culture, expected) in new[]
+    {
+        ("ja-JP", "ja"), ("en-GB", "en"), ("zh-CN", "zh-Hans"), ("zh-SG", "zh-Hans"),
+        ("zh-TW", "zh-Hant"), ("zh-HK", "zh-Hant"), ("ko-KR", "ko"), ("de-AT", "de"),
+        ("fr-CA", "fr"), ("es-MX", "es"), ("pt-BR", "pt-BR"), ("ru-RU", "ru"),
+        ("pt-PT", "en"), ("it-IT", "en")
+    })
+        Equal(expected, UiText.ResolveLanguage(null, CultureInfo.GetCultureInfo(culture)));
     Equal(UiText.SimplifiedChinese, UiText.ResolveLanguage("zh-Hans", CultureInfo.GetCultureInfo("ja-JP")));
+    Equal("pt-BR", UiText.NormalizePreference("pt-br"));
     Equal(UiText.SystemLanguage, UiText.NormalizePreference("invalid"));
+    Equal("Settings", UiText.Get("設定", "it"));
+    Equal("キーがない場合の日本語", UiText.Get("キーがない場合の日本語", "ru"));
     Equal("Volume mixer", UiText.Get("音量ミキサー", UiText.English));
     Equal("Sound settings", UiText.Get("サウンド設定", UiText.English));
     Equal("音量混音器", UiText.Get("音量ミキサー", UiText.SimplifiedChinese));
@@ -410,6 +425,14 @@ static void TestDisplayLanguage()
             Equal("设置", UiText.Get("設定"));
             Equal("退出", UiText.Get("終了"));
             Equal("启动历史", history.DisplayName);
+            foreach (var language in languages)
+            {
+                UiText.SavePreference(paths.BaseDirectory, language);
+                Equal(language, UiText.ReadPreference(paths.BaseDirectory));
+                UiText.LoadPreference(paths.BaseDirectory);
+                Equal(language, UiText.Language);
+                Equal("起動履歴", history.Name);
+            }
             True(File.ReadAllBytes(paths.DataFile).SequenceEqual(original));
         }
         finally
@@ -419,21 +442,33 @@ static void TestDisplayLanguage()
         }
     });
 
-    using var resource = typeof(UiText).Assembly.GetManifestResourceStream("OpenGepa.Strings.json");
-    using var catalog = System.Text.Json.JsonDocument.Parse(resource!);
-    var keys = new HashSet<string>(StringComparer.Ordinal);
-    foreach (var entry in catalog.RootElement.EnumerateObject())
+    var catalogLanguages = languages.Where(language => language != UiText.Japanese).ToArray();
+    var resources = typeof(UiText).Assembly.GetManifestResourceNames()
+        .Where(name => name.StartsWith("OpenGepa.Locales.", StringComparison.Ordinal));
+    True(catalogLanguages.Select(language => $"OpenGepa.Locales.{language}.json").ToHashSet(StringComparer.Ordinal).SetEquals(resources));
+    var englishKeys = new HashSet<string>(StringComparer.Ordinal);
+    foreach (var language in catalogLanguages)
     {
-        True(keys.Add(entry.Name), entry.Name);
-        Equal(2, entry.Value.GetArrayLength());
-        foreach (var translation in entry.Value.EnumerateArray())
+        using var resource = typeof(UiText).Assembly.GetManifestResourceStream($"OpenGepa.Locales.{language}.json");
+        using var catalog = System.Text.Json.JsonDocument.Parse(resource!);
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in catalog.RootElement.EnumerateObject())
         {
-            var value = translation.GetString()!;
-            True(!string.IsNullOrWhiteSpace(value), entry.Name);
-            True(Arguments(entry.Name).SequenceEqual(Arguments(value)), entry.Name);
+            var label = $"{language}: {entry.Name}";
+            var value = entry.Value.GetString()!;
+            True(keys.Add(entry.Name), label);
+            True(!string.IsNullOrWhiteSpace(value), label);
+            True(Arguments(entry.Name).SequenceEqual(Arguments(value)), label);
+            if (entry.Name.Contains('|'))
+            {
+                var patterns = entry.Name.Split('|').Where((_, index) => index % 2 != 0);
+                True(patterns.SequenceEqual(value.Split('|').Where((_, index) => index % 2 != 0)), label);
+            }
         }
+        if (language == UiText.English) englishKeys = keys;
+        else True(englishKeys.SetEquals(keys), language);
     }
-    True(keys.Count > 350);
+    True(englishKeys.Count > 350);
 
     static IEnumerable<string> Arguments(string value) =>
         Regex.Matches(value, @"\{\d+(?:,-?\d+)?(?::[^{}]+)?\}")
@@ -538,28 +573,28 @@ static void TestEditorExpansionPersistence()
             window.Hide();
             try
             {
-                foreach (var (language, title, updateButton, emptyText) in new[]
+                foreach (var option in UiText.SupportedLanguages)
                 {
-                    ("ja", "OpenGepa - 設定", "アプリの更新を確認", "表示されているランチャーがありません。"),
-                    ("en", "OpenGepa - Settings", "Check for updates", "No launchers are visible."),
-                    ("zh-Hans", "OpenGepa - 设置", "检查更新", "没有可见的启动器。")
-                })
-                {
+                    var language = option.Code;
                     UiText.SavePreference(path, language);
                     UiText.LoadPreference(path);
                     var localized = new SettingsWindow(app) { ShowInTaskbar = false, Left = -10000, Top = -10000, Opacity = 0 };
                     localized.Show();
                     localized.RefreshData();
                     localized.UpdateLayout();
-                    Equal(title, localized.Title);
+                    Equal(UiText.Get("OpenGepa - 設定"), localized.Title);
                     var picker = (System.Windows.Controls.ComboBox)localized.FindName("DisplayLanguageCombo");
                     Equal(language, picker.SelectedValue);
-                    Equal(4, picker.Items.Count);
+                    Equal(11, picker.Items.Count);
+                    Equal(option.DisplayName, ((UiText.LanguageOption)picker.SelectedItem).DisplayName);
                     var button = (System.Windows.Controls.Button)localized.FindName("UpdateCheckButton");
-                    Equal(updateButton, button.Content);
+                    Equal(UiText.Get("アプリの更新を確認"), button.Content);
+                    if (language != UiText.Japanese) True((string)button.Content != "アプリの更新を確認");
                     True(button.ActualWidth >= 150);
                     var localizedLauncher = new MainWindow(app);
-                    True(((System.Windows.Controls.TextBlock)localizedLauncher.FindName("EmptyText")).Text.StartsWith(emptyText, StringComparison.Ordinal));
+                    var emptyText = (System.Windows.Controls.TextBlock)localizedLauncher.FindName("EmptyText");
+                    Equal(UiText.Get("表示されているランチャーがありません。\nトレイの［設定］から表示してください。"), emptyText.Text);
+                    True(emptyText.TextWrapping == System.Windows.TextWrapping.Wrap);
                     picker.SelectedValue = "system";
                     Equal("system", UiText.ReadPreference(path));
                     Equal(language, UiText.Language);

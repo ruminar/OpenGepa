@@ -20,11 +20,11 @@ OpenGepaは、Windowsのタスクトレイに常駐する個人向けランチ�
 3. トレイアイコンを左クリックするとランチャーを表示／非表示できます。
 4. トレイアイコンを右クリックして［設定］を開きます。設定は［一般］［外観とアイコン］［ランチャータブ設定］［Windows機能］［MCP］［データ］の各タブへ分かれています。
 
-［設定］→［一般］→［表示言語］で、日本語・英語・中国語（簡体字）を選べます。初期設定はWindowsの表示言語に従い、変更はOpenGepaを再起動すると反映されます。0.5.2から自動更新した場合、トレイメニューにも適用したい方は、OpenGepaを終了して0.5.3の本体ZIPを既存フォルダーに上書き展開してください。
+［設定］→［一般］→［表示言語］で、日本語、英語、中国語（簡体字・繁体字）、韓国語、ドイツ語、フランス語、スペイン語、ポルトガル語（ブラジル）、ロシア語を選べます。初期設定はWindowsの表示言語に従い、変更はOpenGepaを再起動すると反映されます。0.5.6から自動更新した場合にトレイメニューにも新しい言語を反映するには、OpenGepaを終了し、0.5.7の本体ZIPを既存フォルダーに上書き展開してください。設定、登録内容、アイコンは引き継がれます。
 
-**English:** To change the display language, go to Settings → General → Display language, then restart OpenGepa. If you upgraded automatically from 0.5.2 and want the tray menu translated too, exit OpenGepa and extract the 0.5.3 application ZIP over your existing folder. Your data and icons are kept.
+**English:** To change the display language, go to Settings → General → Display language, then restart OpenGepa. After an automatic update from 0.5.6, exit OpenGepa and extract the 0.5.7 application ZIP over your existing folder to use the new languages in the tray menu. This preserves your data and icons.
 
-**简体中文：** 打开“设置”→“常规”→“显示语言”，选择语言后重启 OpenGepa。如果从 0.5.2 自动更新后也想切换托盘菜单的语言，请退出 OpenGepa，将 0.5.3 应用 ZIP 解压并覆盖原安装文件夹。数据和图标会保留。
+**简体中文：** 打开“设置”→“常规”→“显示语言”，选择语言后重启 OpenGepa。从 0.5.6 自动更新后，如需在托盘菜单中使用新增语言，请退出 OpenGepa，将 0.5.7 本体 ZIP 解压并覆盖原安装文件夹。数据和图标会保留。
 
 起動後にGitHub Releasesの更新をバックグラウンドで確認し、更新がある場合だけ確認画面を表示します。［一般］の［アプリの更新を確認］から任意に再確認することもできます。更新を選ぶと、配布ZIPの署名・SHA-256・内容を検証してから次回起動時に適用します。0.5.2以降の起動用ファイルは、更新後もトレイアイコンの表示位置を維持します。0.5.1以前からこの起動用ファイルへ移行する場合は、OpenGepaを終了して最新版の本体ZIPを既存フォルダーへ一度上書き展開してください。
 
